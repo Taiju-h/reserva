@@ -2,7 +2,7 @@
 # Deployment for isolated /var/www/hanamaru. Run as the restricted deploy account.
 # Usage: bash ops/deploy.sh <full-main-commit-sha>
 set -Eeuo pipefail
-umask 027
+umask 022
 APP_DIR=/var/www/hanamaru
 TARGET="${1:-}"
 DOMAIN=hanamaru.uzero.style
@@ -15,7 +15,7 @@ if ! git diff --quiet || ! git diff --cached --quiet; then
 fi
 PREVIOUS="$(git rev-parse HEAD)"
 BACKUP_DIR="$APP_DIR/storage/deploy-backups"
-mkdir -p "$BACKUP_DIR"
+install -d -m 700 "$BACKUP_DIR"
 git fetch --no-tags origin main
 if ! git cat-file -e "$TARGET^{commit}" 2>/dev/null; then
   echo "Target not fetched from origin" >&2; exit 1
@@ -32,8 +32,8 @@ find "$TMP/public" "$TMP/app" -type f -name '*.php' -print0 | xargs -0 -r -n1 ph
 command -v docker >/dev/null || { echo "Docker is required" >&2; exit 1; }
 TIMESTAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 BACKUP="$BACKUP_DIR/mysql-$TIMESTAMP-$PREVIOUS.sql"
-docker compose --env-file /dev/null exec -T mysql sh -ec \
-  'MYSQL_PWD="$DB_PASSWORD" exec mysqldump --single-transaction --quick --set-gtid-purged=OFF -u "$DB_USERNAME" "$DB_DATABASE"' > "$BACKUP"
+(umask 077; docker compose --env-file /dev/null exec -T mysql sh -ec \
+  'MYSQL_PWD="$DB_PASSWORD" exec mysqldump --no-tablespaces --single-transaction --quick --set-gtid-purged=OFF -u "$DB_USERNAME" "$DB_DATABASE"' > "$BACKUP")
 test -s "$BACKUP" || { echo "MySQL backup is empty" >&2; exit 1; }
 chmod 600 "$BACKUP"
 echo "MySQL snapshot: $BACKUP"
@@ -44,6 +44,9 @@ rollback() {
   if [[ "$code" -ne 0 && "${SWITCHED:-0}" == 1 ]]; then
     echo "Deployment failed, restoring previous code revision: $PREVIOUS" >&2
     git reset --hard "$PREVIOUS" || true
+    git ls-files -z -- app public | while IFS= read -r -d '' file; do
+      if [[ -f "$file" && ! -L "$file" ]]; then chmod a+r "$file"; fi
+    done
     docker compose --env-file /dev/null up -d --build || true
     echo "MySQL snapshot preserved at: $BACKUP" >&2
     echo "No automatic database restore: migrations require a coordinated procedure." >&2
@@ -54,11 +57,20 @@ rollback() {
 trap rollback EXIT
 git reset --hard "$TARGET"
 SWITCHED=1
+# Restore web-readable permissions for tracked public/application files only.
+git ls-files -z -- app public | while IFS= read -r -d '' file; do
+  if [[ -f "$file" && ! -L "$file" ]]; then chmod a+r "$file"; fi
+done
 find public app -type f -name '*.php' -print0 | xargs -0 -r -n1 php8.3 -l >/dev/null
 docker compose --env-file /dev/null config --quiet
 docker compose --env-file /dev/null up -d --build
 # Verify the app inside Docker, rather than host Apache (which has its own PHP runtime).
-HTTP_CODE="$(curl -sS --connect-timeout 3 --max-time 15 -o "$TMP/response.json" -w '%{http_code}' "http://127.0.0.1:18081/?action=config")"
+HTTP_CODE=000
+for attempt in {1..15}; do
+  HTTP_CODE="$(curl -sS --connect-timeout 3 --max-time 5 -o "$TMP/response.json" -w '%{http_code}' "http://127.0.0.1:18081/?action=config")" || HTTP_CODE=000
+  [[ "$HTTP_CODE" == 200 ]] && break
+  sleep 2
+done
 if [[ "$HTTP_CODE" != "200" ]]; then
   echo "Container HTTP health check failed: $HTTP_CODE" >&2; exit 1
 fi

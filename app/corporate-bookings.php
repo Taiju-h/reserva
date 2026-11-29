@@ -7,9 +7,8 @@ function corporateCampaign(): array {
     $q->execute();
     return $q->fetch(PDO::FETCH_ASSOC)?:[];
 }
-function corporateAuthorized(array $campaign,string $code): bool {
-    return $campaign && (int)$campaign['published']===1 &&
-        $code!=='' && password_verify($code,(string)$campaign['access_code_hash']);
+function corporateAuthorized(array $campaign): bool {
+    return $campaign && (int)$campaign['published']===1;
 }
 require_once __DIR__.'/corporate-policy.php';
 function corporateTimeAllowed(string $date,string $time): bool {
@@ -106,7 +105,7 @@ function corporateRoute(string $action,string $method): void {
     }
     if($action==='corporateAccess' && $method==='POST'){
         checkCsrf();$v=body();$campaign=corporateCampaign();
-        if(!corporateAuthorized($campaign,(string)($v['access_code']??'')))fail('企業専用コードが正しくありません',403);
+        if(!corporateAuthorized($campaign))fail('現在は予約を受け付けていません',403);
         $name=trim((string)($v['name']??''));
         $email=strtolower(trim((string)($v['email']??'')));
         $phone=trim((string)($v['phone']??''));
@@ -162,7 +161,7 @@ function corporateRoute(string $action,string $method): void {
     }
     if($action==='corporateAvailability' && $method==='POST'){
         checkCsrf();$v=body();$campaign=corporateCampaign();
-        if(!corporateAuthorized($campaign,(string)($v['access_code']??'')))fail('企業専用コードが正しくありません',403);
+        if(!corporateAuthorized($campaign))fail('現在は予約を受け付けていません',403);
         $teacher=(int)($v['teacher_id']??0);$date=(string)($v['date']??'');
         $q=db()->prepare('SELECT COUNT(*) FROM corporate_teachers WHERE campaign_id=? AND teacher_id=? AND enabled=1');
         $q->execute([$campaign['id'],$teacher]);if(!$q->fetchColumn())fail('この先生は対象外です',403);
@@ -170,7 +169,7 @@ function corporateRoute(string $action,string $method): void {
     }
     if($action==='corporateBook' && $method==='POST'){
         checkCsrf();$v=body();$campaign=corporateCampaign();
-        if(!corporateAuthorized($campaign,(string)($v['access_code']??'')))fail('企業専用コードが正しくありません',403);
+        if(!corporateAuthorized($campaign))fail('現在は予約を受け付けていません',403);
         if(time()-(int)($_SESSION['last_corporate_booking_at']??0)<60)fail('続けて予約する場合は1分後に再試行してください',429);
         $name=trim((string)($v['name']??''));$email=strtolower(trim((string)($v['email']??'')));
         $phone=trim((string)($v['phone']??''));$ref=trim((string)($v['employee_reference']??''));
@@ -309,7 +308,6 @@ function corporateRoute(string $action,string $method): void {
     if($action==='corporateSetup' && $method==='POST'){
         requireMasterAdmin();checkCsrf();$v=body();
         $name=trim((string)($v['name']??'丹青社 セカンドキャリア相談'));
-        $pass=(string)($v['access_code']??'');
         if(mb_strlen($name)<2||mb_strlen($name)>150)fail('案件名を確認してください');
         $ids=$v['teacher_ids']??[];
         if(!is_array($ids)||count($ids)>10||count($ids)!==count(array_unique($ids)))fail('講師は最大10名選択してください');
@@ -323,15 +321,13 @@ function corporateRoute(string $action,string $method): void {
         try{
           $campaign=corporateCampaign();
           if(!$campaign){
-            if(strlen($pass)<12){$pdo->rollBack();fail('初期の企業専用コードは12文字以上にしてください');}
             $pdo->prepare('INSERT INTO corporate_campaigns(code,name,access_code_hash,starts_on,ends_on,unit_price,published)
               VALUES("tanseisha",?,?, "2026-12-20","2027-02-28",8000,0)')
-              ->execute([$name,password_hash($pass,PASSWORD_DEFAULT)]);
+              ->execute([$name,password_hash(bin2hex(random_bytes(32)),PASSWORD_DEFAULT)]);
             $campaign=corporateCampaign();
           }else{
-            if($pass!==''&&strlen($pass)<12){$pdo->rollBack();fail('企業専用コードは12文字以上にしてください');}
-            $pdo->prepare('UPDATE corporate_campaigns SET name=?,access_code_hash=IF(?="",access_code_hash,?) WHERE id=?')
-              ->execute([$name,$pass,$pass===''?'':password_hash($pass,PASSWORD_DEFAULT),$campaign['id']]);
+            $pdo->prepare('UPDATE corporate_campaigns SET name=? WHERE id=?')
+              ->execute([$name,$campaign['id']]);
           }
           $pdo->prepare('UPDATE corporate_teachers SET enabled=0 WHERE campaign_id=?')->execute([$campaign['id']]);
           foreach($ids as $id){

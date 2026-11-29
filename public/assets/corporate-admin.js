@@ -33,7 +33,6 @@ function render(){
     (b.status==='confirmed'?'<button type="button" class="secondary" data-complete="'+Number(b.id)+'">実施済みにする</button> <button type="button" class="secondary" data-no-show="'+Number(b.id)+'">欠席</button> <button type="button" class="secondary" data-cancel="'+Number(b.id)+'">取消</button>':'')+'</td></tr>').join('');
   host().innerHTML='<h3>案件設定</h3><p class="muted">専用URL：<a target="_blank" rel="noopener noreferrer" href="/tanseisha">/tanseisha</a>　期間：2026/12/20〜2027/2/28　休業：12/28〜1/3</p>'+
     '<form id="corporateSetupForm"><label>案件名<input name="name" maxlength="150" value="'+esc(campaign.name||'丹青社 60歳以降のセカンドキャリア相談')+'" required></label>'+
-    '<label>利用者用の企業専用コード（12文字以上）<input name="access_code" type="password" minlength="12" placeholder="'+(campaign.name?'変更するときだけ入力':'必須：初期コードを入力')+'" '+(campaign.name?'':'required')+' autocomplete="new-password"></label>'+
     '<h3>参加する講師10名を選択</h3><p class="muted">既存の42名から選択します。10名が確定するまでは公開できません。</p>'+
     '<div class="corporate-teachers">'+teachers+'</div><p id="corporateTeacherCount">選択 '+assigned.size+' / 10名</p><button type="submit">案件と担当講師を保存</button></form>'+
     '<p id="corporateSetupStatus" role="status"></p>'+

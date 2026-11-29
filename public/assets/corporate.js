@@ -93,7 +93,7 @@ async function loadSlots(){
   $('consultSlots').textContent='空き枠を確認しています…';
   try{
     const result=await request('corporateAvailability',{
-      access_code:state.user.access_code,teacher_id:Number(state.teacher.id),date
+      teacher_id:Number(state.teacher.id),date
     });
     if(date!==$('consultDate').value)return;
     const slots=result.slots||[];

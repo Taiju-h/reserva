@@ -22,9 +22,8 @@ declare(strict_types=1);
 <div class="stepbar"><span id="step1label" class="active">1. お客様情報</span><span id="step2label">2. 先生を選ぶ</span><span id="step3label">3. 日時を選ぶ</span></div>
 <section id="step1" class="panel">
 <h2>はじめにお客様情報をご入力ください</h2>
-<p>この予約は丹青社向け専用です。企業からご案内されたコードを入力してください。</p>
+<p>この予約は丹青社向け専用です。</p>
 <form id="identity">
-<label>企業専用コード <input name="access_code" type="password" autocomplete="off" minlength="12" required></label>
 <label>お名前 <input name="name" autocomplete="name" maxlength="100" required></label>
 <label>メールアドレス <input name="email" type="email" autocomplete="email" maxlength="254" required></label>
 <label>電話番号（任意） <input name="phone" autocomplete="tel" maxlength="40"></label>

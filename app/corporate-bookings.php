@@ -65,12 +65,19 @@ function corporateAvailability(int $campaignId,int $teacherId,string $date): arr
     return array_values(array_filter($q->fetchAll(PDO::FETCH_ASSOC),
       static fn($r)=>corporateTimeAllowed($date,$r['time'])));
 }
-function corporateBookingRows(int $campaignId,bool $recentOnly=false): array {
+function corporateBookingRows(int $campaignId,?bool $deleted=null): array {
     $query='SELECT b.id,b.customer_name,b.customer_email,b.customer_phone,b.employee_reference,b.status,
-        s.starts_at,s.ends_at,t.name AS teacher_name
-      FROM corporate_bookings b JOIN corporate_slots s ON s.id=b.slot_id JOIN teachers t ON t.id=b.teacher_id
-      WHERE b.campaign_id=?';
-    $query.=$recentOnly?' ORDER BY s.starts_at DESC,b.id DESC LIMIT 500':' ORDER BY s.starts_at,b.id';
+        s.starts_at,s.ends_at,t.name AS teacher_name';
+    $from=' FROM corporate_bookings b JOIN corporate_slots s ON s.id=b.slot_id JOIN teachers t ON t.id=b.teacher_id';
+    if($deleted===null){
+        $query.=$from.' WHERE b.campaign_id=? ORDER BY s.starts_at,b.id';
+    }else{
+        adminBookingTrashTable();
+        $query.=',trash.deleted_at'.$from."
+            LEFT JOIN booking_admin_trash trash ON trash.booking_kind='tanseisha' AND trash.booking_id=b.id
+            WHERE b.campaign_id=? AND trash.booking_id IS ".($deleted?'NOT NULL':'NULL');
+        $query.=' ORDER BY '.($deleted?'trash.deleted_at DESC, ':'').'s.starts_at DESC,b.id DESC LIMIT 500';
+    }
     $q=db()->prepare($query);
     $q->execute([$campaignId]);
     return $q->fetchAll();
@@ -79,7 +86,7 @@ function corporateRoute(string $action,string $method): void {
     if($action==='corporateBookingList' && $method==='GET'){
         requireAdmin();
         $campaign=corporateCampaign();
-        jsonOut(['bookings'=>$campaign?corporateBookingRows((int)$campaign['id'],true):[]]);
+        jsonOut(['bookings'=>$campaign?corporateBookingRows((int)$campaign['id'],($_GET['deleted']??'')==='1'):[]]);
     }
     if($action==='corporateRoster' && $method==='GET'){
         requireMasterAdmin();

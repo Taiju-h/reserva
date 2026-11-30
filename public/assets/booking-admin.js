@@ -5,7 +5,9 @@ const rows=get('bookings');
 const search=get('bookingSearch');
 const dateFilter=get('bookingDateFilter');
 const statusFilter=get('bookingStatusFilter');
+const trashFilter=get('bookingTrashFilter');
 const listStatus=get('bookingListStatus');
+const actionStatus=get('bookingActionStatus');
 const isCorporate=new URLSearchParams(location.search).get('view')==='tanseisha';
 const statuses={
   pending_review:['申込み確認待ち','waiting'],
@@ -13,15 +15,15 @@ const statuses={
   confirmed:['予約確定','confirmed'],
   completed:['実施済み','confirmed'],
   cancelled:['取消済み','inactive'],
+  expired:['決済期限切れ','inactive'],
   no_show:['欠席','inactive']
 };
 const statusKeys=isCorporate
   ? ['confirmed','completed','cancelled','no_show']
-  : ['pending_review','pending_payment','confirmed','cancelled'];
+  : ['pending_review','pending_payment','confirmed','cancelled','expired'];
 const dayFormat=new Intl.DateTimeFormat('ja-JP',{
   year:'numeric',month:'numeric',day:'numeric',weekday:'short',timeZone:'Asia/Tokyo'
 });
-let generalBookings=[];
 let bookings=[];
 let requestId=0;
 let loading=false;
@@ -30,9 +32,9 @@ function formatDay(date){
   const local=new Date(date+'T00:00:00+09:00');
   return Number.isNaN(local.getTime())?date:dayFormat.format(local);
 }
-function makeAction(booking,status,label,question){
+function makeAction(booking,action,label,question=''){
   return '<button type="button" class="secondary" data-booking-id="'+Number(booking.id)+
-    '" data-booking-status="'+status+'" data-booking-question="'+esc(question)+'">'+esc(label)+'</button>';
+    '" data-booking-action="'+action+'" data-booking-question="'+esc(question)+'">'+esc(label)+'</button>';
 }
 function bookingActions(booking){
   if(booking.status==='confirmed'){
@@ -47,7 +49,7 @@ function bookingActions(booking){
     return makeAction(booking,'confirmed','申込みを確定','この申込みを確定しますか？');
   if(!isCorporate && booking.status==='cancelled')
     return makeAction(booking,'confirmed','予約を復帰','この予約を復帰しますか？');
-  return '—';
+  return '';
 }
 function renderRow(booking){
   const date=booking.starts_at.slice(0,10);
@@ -55,18 +57,22 @@ function renderRow(booking){
   const end=booking.ends_at.slice(11,16);
   const endDate=booking.ends_at.slice(0,10);
   const time=start+(end?'〜'+(endDate===date?'':formatDay(endDate)+' ')+end:'');
-  const title=isCorporate?booking.teacher_name:booking.menu_name;
+  const title=isCorporate?'セカンドキャリア相談':booking.menu_name;
   const email=booking.customer_email||booking.email;
   const phone=booking.customer_phone||booking.phone;
   const contact=[email,phone].filter(Boolean).map(x=>'<span>'+esc(x)+'</span>').join('');
   const meta=[contact,booking.employee_reference?'社員番号等 '+esc(booking.employee_reference):''].filter(Boolean).join('');
   const [label,tone]=statuses[booking.status]||['状態未設定','inactive'];
+  const actions=booking.deleted_at?makeAction(booking,'restore','削除を戻す'):
+    bookingActions(booking)+makeAction(booking,'delete','削除','この予約を一覧から削除しますか？　予約枠を空ける場合は「予約を取消」を選んでください。');
   return '<tr><td class="hana-booking-time"><small>'+esc(formatDay(date))+'</small><strong>'+esc(time)+'</strong></td>'+
     '<td><strong>'+esc(title)+'</strong><small>予約番号 '+Number(booking.id)+'</small></td>'+
+    '<td><strong>'+esc(booking.teacher_name||'担当講師未設定')+'</strong></td>'+
     '<td><strong>'+esc(booking.customer_name)+'</strong>'+
     (meta?'<details><summary>連絡先・詳細</summary><div class="hana-booking-contact">'+meta+'</div></details>':'')+'</td>'+
-    '<td><span class="hana-booking-status '+tone+'">'+esc(label)+'</span></td>'+
-    '<td><div class="hana-booking-actions">'+bookingActions(booking)+'</div></td></tr>';
+    '<td><span class="hana-booking-status '+tone+'">'+esc(label)+'</span>'+
+    (booking.deleted_at?'<small>削除 '+esc(formatDay(booking.deleted_at.slice(0,10)))+' '+esc(booking.deleted_at.slice(11,16))+'</small>':'')+'</td>'+
+    '<td><div class="hana-booking-actions">'+actions+'</div></td></tr>';
 }
 function render(){
   if(loading)return;
@@ -78,26 +84,38 @@ function render(){
       booking.employee_reference,booking.menu_name,booking.teacher_name,booking.id].some(value=>
         String(value??'').normalize('NFKC').replace(/\s+/g,'').toLowerCase().includes(q));
   });
-  listStatus.textContent=(isCorporate?'丹青社':'一般予約')+' '+filtered.length+'件'+
+  const deleted=trashFilter.value==='deleted';
+  listStatus.textContent=(isCorporate?'丹青社':'一般予約')+(deleted?'・削除済み':'')+' '+filtered.length+'件'+
     (filtered.length===bookings.length?'':'／読込 '+bookings.length+'件')+(bookings.length===500?'（表示上限500件）':'');
   rows.innerHTML=filtered.map(renderRow).join('')||
-    '<tr><td colspan="5" class="muted">'+(bookings.length?'条件に一致する予約はありません。':'予約はまだありません。')+'</td></tr>';
+    '<tr><td colspan="6" class="muted">'+(bookings.length?'条件に一致する予約はありません。':
+      deleted?'削除済みの予約はありません。':'予約はまだありません。')+'</td></tr>';
 }
 search.addEventListener('input',render);
 dateFilter.addEventListener('change',render);
 statusFilter.addEventListener('change',render);
+trashFilter.addEventListener('change',refresh);
 rows.addEventListener('click',async event=>{
   const button=event.target.closest('[data-booking-id]');
-  if(loading||!button||!confirm(button.dataset.bookingQuestion))return;
+  if(loading||!button||button.disabled)return;
+  const {bookingId,bookingAction,bookingQuestion}=button.dataset;
+  if(bookingQuestion&&!confirm(bookingQuestion))return;
   button.disabled=true;
+  actionStatus.textContent='';
   try{
-    await api(isCorporate?'corporateBookingStatus':'setStatus',{},{
-      id:Number(button.dataset.bookingId),status:button.dataset.bookingStatus
-    });
-    if(!isCorporate)generalBookings=(await api('adminData')).bookings;
+    if(bookingAction==='delete'||bookingAction==='restore'){
+      await api('adminBookingTrash',{},{
+        id:Number(bookingId),kind:isCorporate?'tanseisha':'general',operation:bookingAction
+      });
+      actionStatus.textContent=bookingAction==='delete'?'予約を一覧から削除しました。':'予約を一覧に戻しました。';
+    }else{
+      await api(isCorporate?'corporateBookingStatus':'setStatus',{},{
+        id:Number(bookingId),status:bookingAction
+      });
+    }
     await refresh();
   }catch(e){
-    listStatus.textContent=e.message;
+    actionStatus.textContent=e.message;
     button.disabled=false;
   }
 });
@@ -106,7 +124,8 @@ async function refresh(){
   loading=true;
   listStatus.textContent='予約を読み込み中…';
   try{
-    const loaded=isCorporate?(await api('corporateBookingList')).bookings:generalBookings;
+    const params=trashFilter.value==='deleted'?{deleted:'1'}:{};
+    const loaded=(await api(isCorporate?'corporateBookingList':'generalBookingList',params)).bookings;
     if(id!==requestId)return;
     bookings=loaded||[];
     loading=false;
@@ -122,6 +141,5 @@ async function refresh(){
 statusFilter.innerHTML+=statusKeys.map(key=>'<option value="'+key+'">'+statuses[key][0]+'</option>').join('');
 get(isCorporate?'corporateBookingsTab':'generalBookingsTab').setAttribute('aria-current','page');
 get('corporateSlotShortcut').hidden=!isCorporate;
-window.setGeneralBookingRows=items=>{generalBookings=items||[];};
 window.refreshBookingList=refresh;
 })();

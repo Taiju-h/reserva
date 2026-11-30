@@ -43,6 +43,13 @@ CREATE TABLE IF NOT EXISTS settings (
  `value` TEXT NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS booking_admin_trash (
+ booking_kind ENUM('general','tanseisha') NOT NULL,
+ booking_id BIGINT UNSIGNED NOT NULL,
+ deleted_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ PRIMARY KEY (booking_kind,booking_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS stripe_payments (
  booking_id BIGINT UNSIGNED PRIMARY KEY,
  session_id VARCHAR(255) UNIQUE,

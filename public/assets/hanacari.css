@@ -339,10 +339,10 @@ header nav a{font-size:13px;color:#555}
 #adminView .hana-booking-tabs a{padding:10px 14px;border-bottom:3px solid transparent;color:#48635e;font-weight:700}
 #adminView .hana-booking-tabs a[aria-current="page"]{border-bottom-color:#257b76;color:#176862}
 #adminView .hana-booking-tabs a:last-child{margin-left:auto}
-#adminView .hana-booking-filters{display:grid;grid-template-columns:minmax(145px,2fr) repeat(2,minmax(114px,1fr));gap:12px}
+#adminView .hana-booking-filters{display:grid;grid-template-columns:minmax(145px,2fr) repeat(3,minmax(114px,1fr));gap:12px}
 #adminView .hana-booking-filters label{margin:0}
 #adminView .hana-booking-filters input,#adminView .hana-booking-filters select{margin-top:5px}
-#adminView .hana-booking-table{min-width:525px}
+#adminView .hana-booking-table{min-width:615px}
 #adminView .hana-booking-table td{padding:13px 8px;vertical-align:top}
 #adminView .hana-booking-table small{display:block;margin:3px 0;color:#5d6c77}
 #adminView .hana-booking-time strong{white-space:nowrap}
@@ -353,11 +353,16 @@ header nav a{font-size:13px;color:#555}
 #adminView .hana-booking-status.waiting{background:#fff0d6;color:#744613}
 #adminView .hana-booking-actions{display:flex;flex-wrap:wrap;gap:5px}
 #adminView .hana-booking-actions button{padding:7px 9px;font-size:12px;white-space:nowrap}
+#adminView .hana-booking-actions [data-booking-action="delete"]{color:#8b4942}
+#adminView .hana-booking-action-status{font-weight:600}
+#adminView .hana-booking-action-status:empty{display:none}
 #adminView #corporateSlotsForm{scroll-margin-top:90px}
 #adminView #corporateSlotsForm [hidden]{display:none!important}
 #adminView .hana-slot-estimate{font-weight:700;color:#176751}
-@media(max-width:600px){
+@media(max-width:810px){
  #adminView .hana-booking-filters{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:600px){
  #adminView .hana-booking-filters label:first-child{grid-column:1/-1}
  #adminView .hana-booking-tabs a:last-child{margin-left:0}
 }

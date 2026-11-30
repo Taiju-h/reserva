@@ -336,7 +336,7 @@ try {
             if(!$campaign)fail('先に案件と担当講師を保存してください',404);
             $corporatePreview=[
                 'teachers'=>corporateCampaignTeachers((int)$campaign['id'],true),
-                'slots'=>corporatePreviewSlots($campaign['starts_on'],$campaign['ends_on']),
+                'slots'=>corporateSlotTimes($campaign['starts_on'],$campaign['ends_on']),
                 'starts_on'=>$campaign['starts_on'],
                 'ends_on'=>$campaign['ends_on'],
             ];
@@ -351,7 +351,7 @@ if(in_array(parse_url($_SERVER['REQUEST_URI']??'/',PHP_URL_PATH),['/instructor',
 }
 ?><!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>はなキャリ | ハナマルキャリアお仕事相談予約受付</title><link id="siteFavicon" rel="icon" href="/?action=favicon&amp;kind=<?=parse_url($_SERVER['REQUEST_URI']??'/',PHP_URL_PATH)==='/admin'?'admin':'public'?>&amp;v=20261123-1"><link rel="stylesheet" href="/assets/hanacari.css?v=20261126-corporate-roster"><style>
+<title>はなキャリ | ハナマルキャリアお仕事相談予約受付</title><link id="siteFavicon" rel="icon" href="/?action=favicon&amp;kind=<?=parse_url($_SERVER['REQUEST_URI']??'/',PHP_URL_PATH)==='/admin'?'admin':'public'?>&amp;v=20261123-1"><link rel="stylesheet" href="/assets/hanacari.css?v=20261130-booking-admin"><style>
 :root{font-family:system-ui,-apple-system,"Noto Sans JP",sans-serif;color:#26323e;background:#f6f7f9}*{box-sizing:border-box}body{margin:0}header{background:#fff;border-bottom:1px solid #e5e9ef;padding:19px max(20px,calc((100vw - 1040px)/2));display:flex;align-items:center;justify-content:space-between}header strong{font-size:22px;color:#1e6663}a{color:#1f7771;text-decoration:none}main{max-width:1040px;margin:32px auto;padding:0 16px}.hero{background:linear-gradient(120deg,#f3faf7,#e9f2f8);padding:34px;border-radius:14px;margin-bottom:25px}.hero h1{margin:0 0 8px;font-size:26px}section.panel{background:#fff;border:1px solid #e5e9ef;border-radius:12px;padding:24px;margin-bottom:18px;box-shadow:0 2px 12px #22334408}h2{font-size:19px;margin:0 0 18px}label{display:block;font-size:14px;font-weight:600;margin:13px 0 6px}input,select,textarea,button{font:inherit}input,select,textarea{width:100%;border:1px solid #ced6de;border-radius:8px;padding:11px;background:#fff}textarea{min-height:88px}button{border:0;border-radius:8px;padding:12px 18px;background:#257b76;color:white;font-weight:700;cursor:pointer}button:disabled{opacity:.45;cursor:not-allowed}button.secondary{color:#335;background:#ecf0f2}button.danger{background:#ae5050}.menus{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}.menu{border:1px solid #d7e0e3;background:#fff;padding:18px;text-align:left;border-radius:10px;cursor:pointer}.menu.selected{border:2px solid #257b76;background:#f0f9f7}.menu b{display:block;margin-bottom:6px}.menu small{display:block;margin-top:8px;color:#64717d}.times{display:grid;grid-template-columns:repeat(auto-fill,minmax(83px,1fr));gap:8px}.times button{background:#fff;color:#257b76;border:1px solid #91b9b6;padding:10px}.times button.chosen{background:#257b76;color:white}.row{display:grid;grid-template-columns:1fr 1fr;gap:14px}.muted{color:#687686}.hidden{display:none!important}.notice{background:#eff8f3;padding:16px;border-radius:8px;margin:16px 0}.error{background:#fff0ee;color:#a43626;padding:12px;border-radius:8px;margin:12px 0}table{border-collapse:collapse;width:100%;font-size:13px}th,td{padding:10px 7px;text-align:left;border-bottom:1px solid #e8edf1}th{background:#f7f9fa}.scroll{overflow:auto}.actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}nav{display:flex;gap:15px}footer{text-align:center;color:#71808b;padding:35px}@media(max-width:620px){.row{grid-template-columns:1fr}.hero{padding:22px}section.panel{padding:17px}header{padding:16px}.hero h1{font-size:22px}}
 </style></head><body>
 <header><strong id="brand">はなキャリ <span class="flower-mark">✿</span></strong><span class="header-subtitle">はなキャリ - ハナマルキャリアお仕事相談予約受付</span><nav><a href="/">予約</a><a href="#contact">お問い合わせ</a><a href="/admin">ログイン</a></nav></header>
@@ -401,7 +401,17 @@ if(in_array(parse_url($_SERVER['REQUEST_URI']??'/',PHP_URL_PATH),['/instructor',
 <a class="hana-admin-site-link" href="/" target="_blank" rel="noopener">公開サイトを確認 ↗</a>
 </aside>
 <div class="hana-admin-content">
-<section class="panel admin-pane" data-admin-section="bookings"><div class="actions"><h2 style="margin-right:auto">予約一覧（最新500件）</h2><button class="secondary" id="refresh">更新</button><button class="secondary" id="logout">ログアウト</button></div><div class="scroll"><table><thead><tr><th>ID</th><th>日時</th><th>メニュー</th><th>お名前</th><th>連絡先</th><th>状態</th><th>操作</th></tr></thead><tbody id="bookings"></tbody></table></div></section>
+<section class="panel admin-pane" data-admin-section="bookings">
+<div class="actions hana-booking-heading"><h2>予約一覧</h2><button type="button" class="secondary" id="refresh">更新</button><button type="button" class="secondary" id="logout">ログアウト</button></div>
+<nav class="hana-booking-tabs" aria-label="予約の種類"><a id="generalBookingsTab" href="/admin?page=bookings">一般予約</a><a id="corporateBookingsTab" href="/admin?page=bookings&amp;view=tanseisha">丹青社の予約</a><a id="corporateSlotShortcut" href="/admin?page=corporate#corporateSlotsForm" hidden>丹青社の予約枠を登録</a></nav>
+<div class="hana-booking-filters">
+<label>検索<input type="search" id="bookingSearch" placeholder="お名前・連絡先・先生など"></label>
+<label>予約日<input type="date" id="bookingDateFilter"></label>
+<label>状態<select id="bookingStatusFilter"><option value="">すべての状態</option></select></label>
+</div>
+<p class="muted" id="bookingListStatus" role="status"></p>
+<div class="scroll"><table class="hana-booking-table"><thead><tr><th scope="col">日時</th><th scope="col">予約内容</th><th scope="col">お客様</th><th scope="col">状態</th><th scope="col">操作</th></tr></thead><tbody id="bookings"></tbody></table></div>
+</section>
 <section class="panel admin-pane" data-admin-section="manual"><h2>管理者による予約登録</h2><form id="adminBookingForm">
 <div class="row"><div><label>メニュー</label><select name="menu_id" id="adminBookMenu" required></select></div><div><label>日付</label><input type="date" name="date" required></div></div>
 <div class="row"><div><label>時間（例 10:00）</label><input type="time" name="time" required></div><div><label>お名前</label><input name="name" maxlength="100" required></div></div>
@@ -489,7 +499,7 @@ if(in_array(parse_url($_SERVER['REQUEST_URI']??'/',PHP_URL_PATH),['/instructor',
 </section></div></div></div></main>
 <footer>Hanamaru Reservation Platform</footer>
 <script src="/assets/operations.js?v=20261123-explain2" defer></script>
-<script src="/assets/corporate-admin.js?v=20261130-1" defer></script>
+<script src="/assets/corporate-admin.js?v=20261130-2" defer></script>
 <script src="/assets/instructor-admin.js?v=20261126-1" defer></script>
 <script src="/assets/corporate-roster-admin.js?v=20261126-1" defer></script>
 <script src="/assets/scheduling-admin.js?v=20261123-schedule2" defer></script>
@@ -497,6 +507,7 @@ if(in_array(parse_url($_SERVER['REQUEST_URI']??'/',PHP_URL_PATH),['/instructor',
 <script src="/assets/favicon-admin.js?v=20261123-1" defer></script>
 <script src="/assets/teacher-profiles-admin.js?v=20261123-profile3" defer></script>
 <script src="/assets/site-extras.js" defer></script>
+<script src="/assets/booking-admin.js?v=20261130-1"></script>
 <script>
 'use strict';
 let cfg={},pickedMenu=null,pickedTime='',csrfToken='';
@@ -614,6 +625,7 @@ function adminNavigate(page,updateUrl=false){
 }
 function loadAdminPage(page,updateUrl=false){
     adminNavigate(page,updateUrl);
+    if(currentAdminPage==='bookings')window.refreshBookingList();
     if(currentAdminPage==='users')refreshAdminUsers().catch(e=>alert(e.message));
     if(currentAdminPage==='teachers' && window.refreshTeacherDirectory)window.refreshTeacherDirectory().catch(e=>error('teacherDirectoryResult',e));
     if(currentAdminPage==='qualifications' && window.refreshTeacherQualifications)window.refreshTeacherQualifications().catch(e=>{const x=$('qualificationMasterArea');if(x)x.textContent='資格マスターを取得できません：'+e.message;});
@@ -627,12 +639,12 @@ window.addEventListener('popstate',()=>{
     if((location.pathname==='/admin'||location.pathname==='/admin/') && !$('dashboard').classList.contains('hidden'))loadAdminPage(adminPageFromUrl());
 });
 async function dashboard(){const d=await api('adminData');$('loginPanel').classList.add('hidden');$('dashboard').classList.remove('hidden');$('adminUsersNav').hidden=!d.master;const faviconSettings=$('faviconSettings');if(faviconSettings)faviconSettings.hidden=!d.master;$('adminUsersPane').dataset.master=d.master?'yes':'no';
-$('bookings').innerHTML=d.bookings.map(b=>'<tr><td>'+b.id+'</td><td>'+esc(b.starts_at)+'</td><td>'+esc(b.menu_name)+'</td><td>'+esc(b.customer_name)+'</td><td>'+esc(b.email)+'<br>'+esc(b.phone)+'</td><td>'+esc(b.status==='pending_review'?'申込み・確認待ち':b.status)+'</td><td><button class="secondary" data-book="'+b.id+'" data-status="'+(b.status==='confirmed'?'cancelled':'confirmed')+'">'+(b.status==='confirmed'?'取消':b.status==='pending_review'?'申込みを確定':'復帰')+'</button></td></tr>').join('');
-document.querySelectorAll('[data-book]').forEach(b=>b.onclick=async()=>{if(!confirm(b.dataset.status==='confirmed'?'予約を確定しますか？ 料金は当日現地払いです。':'この予約を取り消しますか？'))return;try{await api('setStatus',{}, {id:Number(b.dataset.book),status:b.dataset.status});await dashboard();}catch(e){alert(e.message);}});
+window.setGeneralBookingRows(d.bookings);
 $('menuEditor').innerHTML=d.menus.map(m=>'<div class="actions" style="padding:9px;border-bottom:1px solid #eee"><b>'+esc(m.name)+'</b><span>'+m.duration+'分 / '+Number(m.price).toLocaleString()+'円 / '+(m.active?'公開':'非公開')+'</span><button class="secondary" data-edit="'+m.id+'">編集</button></div>').join('');
 document.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>{let m=d.menus.find(x=>Number(x.id)===Number(b.dataset.edit));for(let key of ['id','name','description','duration','price'])$('menuForm').elements[key].value=m[key];$('menuForm').elements.active.checked=!!Number(m.active);$('menuForm').scrollIntoView({behavior:'smooth'});});
 for(let key of ['site_name','open_time','close_time','slot_minutes','closed_weekdays','closed_dates','lead_minutes','max_advance_days'])$('settingsForm').elements[key].value=d.settings[key]??'';
 adminNavigate(adminPageFromUrl());
+if(currentAdminPage==='bookings')await window.refreshBookingList();
 // Optional sections load independently; a missing profile table cannot hide the teacher list.
 if(currentAdminPage==='teachers' && window.refreshTeacherDirectory)await window.refreshTeacherDirectory();
 if(currentAdminPage==='qualifications' && window.refreshTeacherQualifications)await window.refreshTeacherQualifications().catch(e=>{const x=$('qualificationMasterArea');if(x)x.textContent='資格マスターを取得できません：'+e.message;});

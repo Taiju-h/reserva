@@ -5,7 +5,12 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 let data=null;
 async function refresh(){
   if(!host())return;
-  try{data=await api('corporateAdmin');render();}
+  const focusSlotForm=!document.getElementById('corporateSlotsForm')&&location.hash==='#corporateSlotsForm';
+  try{
+    data=await api('corporateAdmin');
+    render();
+    if(focusSlotForm)document.getElementById('corporateSlotsForm').scrollIntoView();
+  }
   catch(e){host().innerHTML='<p class="error">'+esc(e.message)+'</p><p>未移行の場合は migrate-corporate-bookings.php を実行してください。</p>';}
 }
 async function showZoomStatus(probe=false){
@@ -27,22 +32,30 @@ function render(){
   const campaign=data.campaign||{};
   const assigned=new Set((data.assigned||[]).map(Number));
   const active=data.teachers.filter(t=>Number(t.active));
+  const assignedTeachers=active.filter(t=>assigned.has(Number(t.id)));
+  const slotChoices=assignedTeachers.map(t=>'<label class="corporate-teacher-check"><input type="checkbox" name="teacher_ids" value="'+Number(t.id)+'"><span>'+esc(t.name)+'</span></label>').join('');
+  const firstDay=campaign.starts_on||'2026-12-20';
+  const lastDay=campaign.ends_on||'2027-02-28';
+  const firstOpenDay=Object.keys(data.slot_times||{}).find(date=>date>=today())||firstDay;
   const teachers=active.map(t=>'<label class="corporate-teacher-check"><input type="checkbox" value="'+Number(t.id)+'" '+(assigned.has(Number(t.id))?'checked':'')+'><span>'+esc(t.name)+'</span></label>').join('');
   const slots=(data.slots||[]).slice(-120).map(s=>'<tr><td>'+esc(s.starts_at)+'</td><td>'+esc(s.teacher_name)+'</td><td>'+(s.booked_id?'予約済み':'空き')+'</td><td>'+(s.booked_id?'—':'<button type="button" class="secondary" data-remove-slot="'+Number(s.id)+'">削除</button>')+'</td></tr>').join('');
-  const bookings=(data.bookings||[]).map(b=>'<tr><td>'+Number(b.id)+'</td><td>'+esc(b.starts_at)+'</td><td>'+esc(b.teacher_name)+'</td><td>'+esc(b.customer_name)+'</td><td>'+esc(b.status)+'</td><td>'+
-    (b.status==='confirmed'?'<button type="button" class="secondary" data-complete="'+Number(b.id)+'">実施済みにする</button> <button type="button" class="secondary" data-no-show="'+Number(b.id)+'">欠席</button> <button type="button" class="secondary" data-cancel="'+Number(b.id)+'">取消</button>':'')+'</td></tr>').join('');
-  host().innerHTML='<h3>案件設定</h3><p class="muted">専用URL：<a target="_blank" rel="noopener noreferrer" href="/tanseisha">/tanseisha</a>　期間：2026/12/20〜2027/2/28　休業：12/28〜1/3</p>'+
+  host().innerHTML='<div class="actions hana-corporate-shortcuts"><a href="#corporateSlotsForm">予約枠を登録</a><a href="/admin?page=bookings&amp;view=tanseisha">丹青社の予約一覧</a></div>'+
+    '<h3>案件設定</h3><p class="muted">専用URL：<a target="_blank" rel="noopener noreferrer" href="/tanseisha">/tanseisha</a>　期間：2026/12/20〜2027/2/28　休業：12/28〜1/3</p>'+
     '<form id="corporateSetupForm"><label>案件名<input name="name" maxlength="150" value="'+esc(campaign.name||'丹青社 60歳以降のセカンドキャリア相談')+'" required></label>'+
     '<h3>参加する講師10名を選択</h3><p class="muted">既存の42名から選択します。10名が確定するまでは公開できません。</p>'+
     '<div class="corporate-teachers">'+teachers+'</div><p id="corporateTeacherCount">選択 '+assigned.size+' / 10名</p><button type="submit">案件と担当講師を保存</button></form>'+
     '<p id="corporateSetupStatus" role="status"></p>'+
-    '<h3>講師の予約枠をまとめて追加</h3>'+
-    '<p class="muted">該当日の許可時間のみ追加されます。平日は8・18・19時開始、土日祝は9〜19時開始、年末年始は受付禁止。入力したすべての時間帯から実際の許可枠だけ生成します。</p>'+
-    '<form id="corporateSlotsForm"><div class="row"><div><label>担当講師<select name="teacher_id" required><option value="">選んでください</option>'+active.filter(t=>assigned.has(Number(t.id))).map(t=>'<option value="'+Number(t.id)+'">'+esc(t.name)+'</option>').join('')+'</select></label></div>'+
-    '<div><label>開始日<input type="date" name="from" min="2026-12-20" max="2027-02-28" value="2026-12-20" required></label></div>'+
-    '<div><label>終了日<input type="date" name="until" min="2026-12-20" max="2027-02-28" value="2027-02-28" required></label></div></div>'+
-    '<fieldset><legend>この先生が受付できる開始時刻</legend><div class="corporate-hours">'+[8,9,10,11,12,13,14,15,16,17,18,19].map(h=>'<label><input type="checkbox" name="hours" value="'+h+'"> '+String(h).padStart(2,'0')+':00</label>').join('')+'</div></fieldset>'+
-    '<button type="submit">許可された日時に空き枠を作成</button></form><p id="corporateSlotsStatus" role="status"></p>'+
+    '<h3>予約枠をまとめて登録</h3>'+
+    '<form id="corporateSlotsForm">'+
+    '<fieldset><legend>担当講師</legend>'+
+    (slotChoices?'<button type="button" class="secondary" id="corporateSlotSelectAll">全員を選択</button><div class="corporate-teachers">'+slotChoices+'</div>':'<p class="muted">案件設定で担当講師を保存してください。</p>')+'</fieldset>'+
+    '<div class="row"><label>開始日<input type="date" name="from" min="'+esc(firstDay)+'" max="'+esc(lastDay)+'" value="'+esc(firstOpenDay)+'" required></label>'+
+    '<label>終了日（任意）<input type="date" name="until" min="'+esc(firstOpenDay)+'" max="'+esc(lastDay)+'"></label></div>'+
+    '<p class="muted">1日分を登録するときは、開始日だけ選択してください。</p>'+
+    '<label>開始時刻<select name="time_mode"><option value="all">受付可能な全時間</option><option value="custom">時間を指定</option></select></label>'+
+    '<fieldset id="corporateCustomHours" hidden><legend>登録する開始時刻</legend><div class="corporate-hours">'+[8,9,10,11,12,13,14,15,16,17,18,19].map(h=>'<label><input type="checkbox" name="hours" value="'+h+'"> '+String(h).padStart(2,'0')+':00</label>').join('')+'</div></fieldset>'+
+    '<p id="corporateSlotEstimate" class="hana-slot-estimate" role="status"></p>'+
+    '<button type="submit" disabled>予約枠を登録</button></form><p id="corporateSlotsStatus" role="status"></p>'+
     '<h3>Zoom連携</h3><div id="corporateZoomStatus" role="status">設定確認中…</div>'+ 
     '<h3>公開状態</h3><p><strong>'+(campaign.published?'公開中':'非公開（準備中）')+'</strong></p>'+
     (campaign.name?'<p><a href="/tanseisha?preview=1" target="_blank" rel="noopener">予約画面をテストする</a></p>':'')+
@@ -53,7 +66,7 @@ function render(){
     '<p class="muted">予約数ではなく「実施済み」件数のみ請求対象とします。</p>'+
     '<div class="corporate-invoice-export"><label>請求対象月（空欄なら全期間） <input type="month" id="corporateInvoiceMonth" min="2026-12" max="2027-02"></label>'+
     '<button type="button" id="corporateInvoiceDownload">実施済み件数CSVを出力</button></div>'+
-    '<div class="scroll"><table><thead><tr><th>ID</th><th>相談日時</th><th>先生</th><th>氏名</th><th>状態</th><th>操作</th></tr></thead><tbody>'+bookings+'</tbody></table></div>';
+    '<p><a href="/admin?page=bookings&amp;view=tanseisha">丹青社の予約一覧を開く</a></p>';
   showZoomStatus();
   document.getElementById('corporateInvoiceDownload').onclick=()=>{
     const month=document.getElementById('corporateInvoiceMonth').value;
@@ -71,14 +84,7 @@ function render(){
     try{await api('corporateSetup',{},payload);await refresh();document.getElementById('corporateSetupStatus').textContent='保存しました。公開はまだされていません。';}
     catch(err){document.getElementById('corporateSetupStatus').textContent=err.message;}
   });
-  document.getElementById('corporateSlotsForm').addEventListener('submit',async e=>{
-    e.preventDefault();
-    const f=e.target;
-    const payload={...Object.fromEntries(new FormData(f)),hours:[...f.querySelectorAll('[name=hours]:checked')].map(x=>Number(x.value))};
-    const status=document.getElementById('corporateSlotsStatus');
-    try{const r=await api('corporateGenerateSlots',{},payload);await refresh();document.getElementById('corporateSlotsStatus').textContent=r.created+'枠を追加しました。重複は追加しません。';}
-    catch(err){status.textContent=err.message;}
-  });
+  bindSlotForm();
   document.getElementById('corporatePublish').addEventListener('click',async()=>{
     const publish=!campaign.published;
     if(!confirm(publish?'講師10名と予約枠を確認しましたか？ 企業利用者へ公開します。':'予約受付を停止しますか？'))return;
@@ -90,13 +96,83 @@ function render(){
     try{await api('corporateSlotDelete',{}, {id:Number(btn.dataset.removeSlot)});await refresh();}
     catch(e){alert(e.message);}
   }));
-  host().querySelectorAll('[data-complete],[data-cancel],[data-no-show]').forEach(btn=>btn.addEventListener('click',async()=>{
-    const id=Number(btn.dataset.complete||btn.dataset.cancel||btn.dataset.noShow);
-    const status=btn.dataset.complete?'completed':btn.dataset.noShow?'no_show':'cancelled';
-    if(!confirm(status==='completed'?'実施済みとして請求対象にしますか？':status==='no_show'?'欠席と記録しますか？（請求対象外）':'この予約を取り消しますか？'))return;
-    try{await api('corporateBookingStatus',{}, {id,status});await refresh();}
-    catch(err){alert(err.message);}
-  }));
+}
+function bindSlotForm(){
+  const form=document.getElementById('corporateSlotsForm');
+  const submit=form.querySelector('button[type=submit]');
+  const teacherInputs=[...form.querySelectorAll('[name=teacher_ids]')];
+  const hourInputs=[...form.querySelectorAll('[name=hours]')];
+  const existing=new Set((data.slots||[]).map(slot=>Number(slot.teacher_id)+':'+slot.starts_at.slice(0,16)));
+  const daySlots=Object.entries(data.slot_times||{});
+  const selectAll=document.getElementById('corporateSlotSelectAll');
+  let saving=false;
+  const readSelection=()=>{
+    const {from,until,time_mode}=form.elements;
+    return {
+      from:from.value,until:until.value,all_hours:time_mode.value==='all',
+      teacher_ids:teacherInputs.filter(input=>input.checked).map(input=>Number(input.value)),
+      hours:hourInputs.filter(input=>input.checked).map(input=>Number(input.value))
+    };
+  };
+  const estimate=()=>{
+    const selection=readSelection();
+    form.elements.until.min=selection.from;
+    document.getElementById('corporateCustomHours').hidden=selection.all_hours;
+    if(selectAll)selectAll.textContent=selection.teacher_ids.length===teacherInputs.length?'選択を解除':'全員を選択';
+    let add=0;
+    let duplicates=0;
+    const last=selection.until||selection.from;
+    if(selection.from && form.elements.from.validity.valid && form.elements.until.validity.valid){
+      for(const [date,slots] of daySlots){
+        if(date<selection.from||date>last)continue;
+        for(const slot of slots){
+          if(!selection.all_hours&&!selection.hours.includes(Number(slot.id)))continue;
+          for(const id of selection.teacher_ids){
+            if(existing.has(id+':'+date+' '+slot.time))duplicates++;
+            else add++;
+          }
+        }
+      }
+    }
+    document.getElementById('corporateSlotEstimate').textContent=selection.teacher_ids.length+'名・新規 '+add+'枠'+
+      (duplicates?'（登録済み '+duplicates+'枠）':'');
+    submit.disabled=saving||add===0;
+    return add;
+  };
+  if(selectAll)selectAll.onclick=()=>{
+    const checked=teacherInputs.some(input=>!input.checked);
+    teacherInputs.forEach(input=>{input.checked=checked;});
+    estimate();
+  };
+  form.addEventListener('change',estimate);
+  form.addEventListener('submit',async event=>{
+    event.preventDefault();
+    if(saving||!estimate())return;
+    const payload=readSelection();
+    saving=true;
+    submit.disabled=true;
+    const status=document.getElementById('corporateSlotsStatus');
+    status.textContent='登録しています…';
+    try{
+      const result=await api('corporateGenerateSlots',{},payload);
+      await refresh();
+      const next=document.getElementById('corporateSlotsForm');
+      if(!next)return;
+      next.elements.from.value=payload.from;
+      next.elements.until.value=payload.until;
+      next.elements.time_mode.value=payload.all_hours?'all':'custom';
+      next.querySelectorAll('[name=teacher_ids]').forEach(input=>{input.checked=payload.teacher_ids.includes(Number(input.value));});
+      next.querySelectorAll('[name=hours]').forEach(input=>{input.checked=payload.hours.includes(Number(input.value));});
+      next.dispatchEvent(new Event('change'));
+      document.getElementById('corporateSlotsStatus').textContent=result.created+'枠を登録しました。'+
+        (result.existing?' 登録済み '+result.existing+'枠。':'');
+    }catch(error){
+      status.textContent=error.message;
+      saving=false;
+      estimate();
+    }
+  });
+  estimate();
 }
 window.refreshCorporateAdmin=refresh;
 })();

@@ -65,7 +65,22 @@ function corporateAvailability(int $campaignId,int $teacherId,string $date): arr
     return array_values(array_filter($q->fetchAll(PDO::FETCH_ASSOC),
       static fn($r)=>corporateTimeAllowed($date,$r['time'])));
 }
+function corporateBookingRows(int $campaignId,bool $recentOnly=false): array {
+    $query='SELECT b.id,b.customer_name,b.customer_email,b.customer_phone,b.employee_reference,b.status,
+        s.starts_at,s.ends_at,t.name AS teacher_name
+      FROM corporate_bookings b JOIN corporate_slots s ON s.id=b.slot_id JOIN teachers t ON t.id=b.teacher_id
+      WHERE b.campaign_id=?';
+    $query.=$recentOnly?' ORDER BY s.starts_at DESC,b.id DESC LIMIT 500':' ORDER BY s.starts_at,b.id';
+    $q=db()->prepare($query);
+    $q->execute([$campaignId]);
+    return $q->fetchAll();
+}
 function corporateRoute(string $action,string $method): void {
+    if($action==='corporateBookingList' && $method==='GET'){
+        requireAdmin();
+        $campaign=corporateCampaign();
+        jsonOut(['bookings'=>$campaign?corporateBookingRows((int)$campaign['id'],true):[]]);
+    }
     if($action==='corporateRoster' && $method==='GET'){
         requireMasterAdmin();
         $campaign=corporateCampaign();
@@ -299,11 +314,7 @@ function corporateRoute(string $action,string $method): void {
           $q=db()->prepare('SELECT s.id,s.teacher_id,t.name AS teacher_name,s.starts_at,s.booked_id
              FROM corporate_slots s JOIN teachers t ON t.id=s.teacher_id WHERE s.campaign_id=? ORDER BY s.starts_at,t.name');
           $q->execute([$campaign['id']]);$slots=$q->fetchAll();
-          $q=db()->prepare('SELECT b.id,b.customer_name,b.customer_email,b.employee_reference,b.status,
-            s.starts_at,t.name AS teacher_name
-            FROM corporate_bookings b JOIN corporate_slots s ON s.id=b.slot_id JOIN teachers t ON t.id=b.teacher_id
-            WHERE b.campaign_id=? ORDER BY s.starts_at');
-          $q->execute([$campaign['id']]);$bookings=$q->fetchAll();
+          $bookings=corporateBookingRows((int)$campaign['id']);
           foreach(['confirmed','completed','cancelled','no_show'] as $status){
             $counts[$status]=count(array_filter($bookings,static fn($x)=>$x['status']===$status));
           }
@@ -312,6 +323,7 @@ function corporateRoute(string $action,string $method): void {
            'name'=>$campaign['name'],'published'=>(bool)$campaign['published'],'unit_price'=>(int)$campaign['unit_price'],
            'starts_on'=>$campaign['starts_on'],'ends_on'=>$campaign['ends_on']]:null,
            'teachers'=>$teachers,'assigned'=>$assigned,'slots'=>$slots,'bookings'=>$bookings,
+           'slot_times'=>$campaign?corporateSlotTimes($campaign['starts_on'],$campaign['ends_on']):[],
            'counts'=>$counts,'completed_total_jpy'=>($counts['completed']??0)*(int)$campaign['unit_price']]);
     }
     if($action==='corporateSetup' && $method==='POST'){
@@ -369,27 +381,54 @@ function corporateRoute(string $action,string $method): void {
     }
     if($action==='corporateGenerateSlots' && $method==='POST'){
         requireAdmin();checkCsrf();$v=body();$campaign=corporateCampaign();if(!$campaign)fail('先に案件を登録してください');
-        $teacher=(int)($v['teacher_id']??0);$from=(string)($v['from']??'');$until=(string)($v['until']??'');
-        if(!dateValid($from)||!dateValid($until)||$from>$until||$from<'2026-12-20'||$until>'2027-02-28')fail('日付は2026/12/20〜2027/2/28の範囲で選択してください');
-        $q=db()->prepare('SELECT COUNT(*) FROM corporate_teachers WHERE campaign_id=? AND teacher_id=? AND enabled=1');
-        $q->execute([$campaign['id'],$teacher]);if(!$q->fetchColumn())fail('対象の先生を選んでください');
-        $pdo=db();$create=$pdo->prepare('INSERT IGNORE INTO corporate_slots(campaign_id,teacher_id,starts_at,ends_at) VALUES(?,?,?,?)');
-        $created=0;
-        $start=new DateTimeImmutable($from,new DateTimeZone('Asia/Tokyo'));
-        $end=new DateTimeImmutable($until,new DateTimeZone('Asia/Tokyo'));
-        $selected=$v['hours']??[];if(!is_array($selected)||count($selected)>12)fail('時間枠を選択してください');
-        $hours=array_values(array_unique(array_map('intval',$selected)));
-        foreach(new DatePeriod($start,new DateInterval('P1D'),$end->modify('+1 day')) as $day){
-           $date=$day->format('Y-m-d');
-           foreach($hours as $hour){
-              $time=sprintf('%02d:00',$hour);
-              if(!corporateTimeAllowed($date,$time))continue;
-              $at=$date.' '.$time.':00';
-              $create->execute([$campaign['id'],$teacher,$at,$day->setTime($hour+1,0)->format('Y-m-d H:i:s')]);
-              $created+=$create->rowCount();
-           }
+        $from=(string)($v['from']??'');
+        $until=(string)($v['until']??'')?:$from;
+        if(!dateValid($from)||!dateValid($until)||$from>$until||
+           $from<$campaign['starts_on']||$until>$campaign['ends_on'])fail('案件期間内で登録日を選択してください');
+        $teachers=$v['teacher_ids']??[$v['teacher_id']??0];
+        if(!is_array($teachers)||!$teachers||count($teachers)>10)fail('対象の先生を選んでください');
+        foreach($teachers as $teacher){
+            if(filter_var($teacher,FILTER_VALIDATE_INT,['options'=>['min_range'=>1]])===false)fail('対象の先生を選んでください');
         }
-        jsonOut(['ok'=>true,'created'=>$created]);
+        $teachers=array_values(array_unique(array_map('intval',$teachers)));
+        $hours=null;
+        if(($v['all_hours']??false)!==true){
+            $selected=$v['hours']??[];
+            if(!is_array($selected)||!$selected||count($selected)>12)fail('時間枠を選択してください');
+            foreach($selected as $hour){
+                if(filter_var($hour,FILTER_VALIDATE_INT,['options'=>['min_range'=>8,'max_range'=>19]])===false)fail('時間枠を選択してください');
+            }
+            $hours=array_values(array_unique(array_map('intval',$selected)));
+        }
+        $plan=corporateSlotTimes($from,$until,$hours);
+        $pdo=db();$pdo->beginTransaction();$created=0;$total=0;
+        try{
+            $markers=implode(',',array_fill(0,count($teachers),'?'));
+            $q=$pdo->prepare("SELECT COUNT(*) FROM corporate_teachers ct JOIN teachers t ON t.id=ct.teacher_id
+                WHERE ct.campaign_id=? AND ct.enabled=1 AND t.active=1 AND t.id IN ($markers)");
+            $q->execute([$campaign['id'],...$teachers]);
+            if((int)$q->fetchColumn()!==count($teachers)){
+                $pdo->rollBack();
+                fail('案件で有効な担当講師を選択してください');
+            }
+            $create=$pdo->prepare('INSERT IGNORE INTO corporate_slots(campaign_id,teacher_id,starts_at,ends_at) VALUES(?,?,?,?)');
+            foreach($plan as $date=>$slots){
+                foreach($slots as $slot){
+                    $start=$date.' '.$slot['time'].':00';
+                    $end=sprintf('%s %02d:00:00',$date,$slot['id']+1);
+                    foreach($teachers as $teacher){
+                        $create->execute([$campaign['id'],$teacher,$start,$end]);
+                        $created+=$create->rowCount();
+                        $total++;
+                    }
+                }
+            }
+            $pdo->commit();
+        }catch(Throwable $e){
+            if($pdo->inTransaction())$pdo->rollBack();
+            throw $e;
+        }
+        jsonOut(['ok'=>true,'created'=>$created,'existing'=>$total-$created]);
     }
     if($action==='corporateSlotDelete' && $method==='POST'){
         requireAdmin();checkCsrf();$v=body();$campaign=corporateCampaign();

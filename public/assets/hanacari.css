@@ -333,6 +333,35 @@ header nav a{font-size:13px;color:#555}
 #adminView #corporateAdminRoot .scroll{max-height:400px;overflow:auto}
 #adminView #corporateAdminRoot td button{padding:7px 9px;font-size:12px}
 
+/* Reservation lists and company slot registration */
+#adminView .hana-booking-heading h2{margin:0 auto 0 0}
+#adminView .hana-booking-tabs{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:18px 0;border-bottom:1px solid #dce8e5}
+#adminView .hana-booking-tabs a{padding:10px 14px;border-bottom:3px solid transparent;color:#48635e;font-weight:700}
+#adminView .hana-booking-tabs a[aria-current="page"]{border-bottom-color:#257b76;color:#176862}
+#adminView .hana-booking-tabs a:last-child{margin-left:auto}
+#adminView .hana-booking-filters{display:grid;grid-template-columns:minmax(145px,2fr) repeat(2,minmax(114px,1fr));gap:12px}
+#adminView .hana-booking-filters label{margin:0}
+#adminView .hana-booking-filters input,#adminView .hana-booking-filters select{margin-top:5px}
+#adminView .hana-booking-table{min-width:525px}
+#adminView .hana-booking-table td{padding:13px 8px;vertical-align:top}
+#adminView .hana-booking-table small{display:block;margin:3px 0;color:#5d6c77}
+#adminView .hana-booking-time strong{white-space:nowrap}
+#adminView .hana-booking-table summary{margin-top:5px;color:#1e6a63;cursor:pointer}
+#adminView .hana-booking-contact{display:grid;gap:3px;margin-top:5px;overflow-wrap:anywhere}
+#adminView .hana-booking-status{display:inline-block;padding:4px 8px;border-radius:7px;background:#edf1f4;color:#4e5d68;white-space:nowrap;font-weight:700}
+#adminView .hana-booking-status.confirmed{background:#e3f4ee;color:#155f4b}
+#adminView .hana-booking-status.waiting{background:#fff0d6;color:#744613}
+#adminView .hana-booking-actions{display:flex;flex-wrap:wrap;gap:5px}
+#adminView .hana-booking-actions button{padding:7px 9px;font-size:12px;white-space:nowrap}
+#adminView #corporateSlotsForm{scroll-margin-top:90px}
+#adminView #corporateSlotsForm [hidden]{display:none!important}
+#adminView .hana-slot-estimate{font-weight:700;color:#176751}
+@media(max-width:600px){
+ #adminView .hana-booking-filters{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #adminView .hana-booking-filters label:first-child{grid-column:1/-1}
+ #adminView .hana-booking-tabs a:last-child{margin-left:0}
+}
+
 
 /* Separate company-only entrance, without replacing general paid consultations */
 .corporate-entry-banner{display:flex;gap:22px;align-items:center;justify-content:space-between;padding:18px 22px;border:1px solid #cfdfdf;border-left:5px solid #ed784f;background:#fff8f1;border-radius:12px;margin:20px 0 24px}

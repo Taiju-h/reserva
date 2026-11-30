@@ -15,6 +15,19 @@ function syncMemberTable(): void {
         CONSTRAINT fk_teacher_photo_asset FOREIGN KEY (teacher_id) REFERENCES teachers(id) ON DELETE CASCADE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci');
 }
+function saveTeacherPhotoAsset(PDO $pdo,int $teacher,string $mime,string $bytes,?string $sourceUrl): void {
+    $q=$pdo->prepare('INSERT INTO teacher_photo_assets(teacher_id,mime,image_bytes,original_url)
+      VALUES(?,?,?,?) ON DUPLICATE KEY UPDATE
+        mime=IF(original_url IS NULL AND VALUES(original_url) IS NOT NULL,mime,VALUES(mime)),
+        image_bytes=IF(original_url IS NULL AND VALUES(original_url) IS NOT NULL,image_bytes,VALUES(image_bytes)),
+        imported_at=IF(original_url IS NULL AND VALUES(original_url) IS NOT NULL,imported_at,NOW()),
+        original_url=IF(original_url IS NULL,NULL,VALUES(original_url))');
+    $q->bindValue(1,$teacher,PDO::PARAM_INT);
+    $q->bindValue(2,$mime);
+    $q->bindValue(3,$bytes,PDO::PARAM_LOB);
+    $q->bindValue(4,$sourceUrl,$sourceUrl===null?PDO::PARAM_NULL:PDO::PARAM_STR);
+    $q->execute();
+}
 function syncMemberFetch(string $url,int $max=5000000): ?string {
     if(parse_url($url,PHP_URL_SCHEME)!=='https' ||
        !in_array(parse_url($url,PHP_URL_HOST),['hanamaru-souken.com','www.hanamaru-souken.com'],true))return null;
@@ -271,16 +284,11 @@ function syncMemberOne(int $index): array {
             if(!$bytes){$photoReason='一覧写真の取得に失敗';continue;}
             $mime=(new finfo(FILEINFO_MIME_TYPE))->buffer($bytes);
             if(!in_array($mime,['image/jpeg','image/png','image/webp'],true)){$photoReason='取得した画像の形式を確認できません';continue;}
-            $photo=db()->prepare('INSERT INTO teacher_photo_assets(teacher_id,mime,image_bytes,original_url)
-                VALUES(?,?,?,?) ON DUPLICATE KEY UPDATE
-                mime=VALUES(mime),image_bytes=VALUES(image_bytes),original_url=VALUES(original_url),imported_at=NOW()');
-            $photo->bindValue(1,$id,PDO::PARAM_INT);$photo->bindValue(2,$mime);
-            $photo->bindValue(3,$bytes,PDO::PARAM_LOB);$photo->bindValue(4,$photoUrl);
-            $photo->execute();
+            saveTeacherPhotoAsset(db(),$id,$mime,$bytes,$photoUrl);
             $q=db()->prepare('INSERT INTO teacher_profiles(teacher_id,photo_path,photo_source_url)
                 VALUES(?,?,?) ON DUPLICATE KEY UPDATE
-                photo_path=IF(COALESCE(photo_path,"")="",VALUES(photo_path),photo_path),
-                photo_source_url=IF(COALESCE(photo_source_url,"")="",VALUES(photo_source_url),photo_source_url)');
+                photo_source_url=IF(COALESCE(photo_path,"")="",VALUES(photo_source_url),photo_source_url),
+                photo_path=IF(COALESCE(photo_path,"")="",VALUES(photo_path),photo_path)');
             $q->execute([$id,'/?action=teacherPhoto&id='.$id,$photoUrl]);
             $photoSaved=true;$photoReason='一覧の本人写真から取得';
             break;
@@ -297,12 +305,7 @@ function syncMemberOne(int $index): array {
         if(!$bytes){$photoReason='画像ダウンロード失敗';continue;}
         $mime=(new finfo(FILEINFO_MIME_TYPE))->buffer($bytes);
         if(!in_array($mime,['image/jpeg','image/png','image/webp'],true)){$photoReason='画像形式が不正';continue;}
-        $photo=db()->prepare('INSERT INTO teacher_photo_assets(teacher_id,mime,image_bytes,original_url)
-          VALUES(?,?,?,?) ON DUPLICATE KEY UPDATE
-            mime=VALUES(mime),image_bytes=VALUES(image_bytes),original_url=VALUES(original_url),imported_at=NOW()');
-        $photo->bindValue(1,$id,PDO::PARAM_INT);$photo->bindValue(2,$mime);
-        $photo->bindValue(3,$bytes,PDO::PARAM_LOB);$photo->bindValue(4,$photoUrl);
-        $photo->execute();
+        saveTeacherPhotoAsset(db(),$id,$mime,$bytes,$photoUrl);
         $photoSaved=true;$photoReason='写真保存成功';
         break;
     }

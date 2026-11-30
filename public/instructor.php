@@ -2,11 +2,11 @@
 declare(strict_types=1);
 ?><!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>先生専用・予約枠登録 | はなキャリ</title>
+<title>先生専用・予約枠登録 | ハナマルキャリア</title>
 <link rel="icon" href="/?action=favicon&amp;kind=admin">
 <link rel="stylesheet" href="/assets/corporate.css?v=20261126-calendar3">
 </head><body>
-<header><a class="brand" href="/">はなキャリ</a><span>先生専用・予約枠登録</span></header>
+<header><a class="brand" href="/">ハナマルキャリア</a><span>先生専用・予約枠登録</span></header>
 <main>
 <section class="intro"><h1>先生の予約枠</h1><p>自分の受付可能な時間だけを登録してください。既に予約が入った枠は削除できません。</p></section>
 <section class="panel" id="teacherLoginArea">

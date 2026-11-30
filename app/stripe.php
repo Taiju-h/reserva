@@ -57,6 +57,7 @@ function stripeRequestBooking(): never {
        || !dateValid($date)||mb_strlen($name)<1||mb_strlen($name)>100
        || !filter_var($email,FILTER_VALIDATE_EMAIL)||strlen($email)>254
        || strlen($phone)>40||mb_strlen($note)>1000) fail('予約内容を確認してください');
+    bookingTeacherAssignments();
     $db=stripeDb();bookingLock($db);$db->beginTransaction();
     try{
         if(!in_array($time,availability($menuId,$date),true)) {

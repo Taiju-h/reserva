@@ -46,7 +46,7 @@ function corporateEmailDeliver(string $address,string $subject,string $message):
 }
 function corporateEmailSend(string $address,string $code): bool {
     return corporateEmailDeliver(
-        $address,'【はなキャリ】メールアドレス確認コード',
+        $address,'【ハナマルキャリア】メールアドレス確認コード',
         "丹青社向けセカンドキャリア相談の確認コード：{$code}\n\n有効期限：10分\n\nお心当たりがない場合は、このメールを破棄してください。\n"
     );
 }
@@ -59,7 +59,7 @@ function corporateEmailBookingConfirmation(string $address,string $name,string $
         "利用者のお支払い：ありません\n\n".
         "変更・取消が必要な場合は、案内を受けた事務局へご連絡ください。\n\n".
         "※このメールは予約受付に伴い送信されています。\n";
-    return corporateEmailDeliver($address,'【はなキャリ】丹青社 セカンドキャリア相談の予約確認',$text);
+    return corporateEmailDeliver($address,'【ハナマルキャリア】丹青社 セカンドキャリア相談の予約確認',$text);
 }
 function corporateEmailRoute(string $action,string $method): void {
     if($action==='corporateEmailPolicy' && $method==='GET'){

@@ -5,7 +5,10 @@ final class CorporateBookingConflict extends RuntimeException {}
 function corporateCampaign(): array {
     $q=db()->prepare("SELECT * FROM corporate_campaigns WHERE code='tanseisha' LIMIT 1");
     $q->execute();
-    return $q->fetch(PDO::FETCH_ASSOC)?:[];
+    $campaign=$q->fetch(PDO::FETCH_ASSOC)?:[];
+    if(in_array($campaign['name']??'',['丹青社 60歳以降のセカンドキャリア相談','丹青社 60代からのセカンドキャリア相談'],true))
+        $campaign['name']='丹青社 セカンドキャリア相談';
+    return $campaign;
 }
 function corporateAuthorized(array $campaign): bool {
     return $campaign && (int)$campaign['published']===1;
@@ -49,14 +52,16 @@ function corporateTeacherName(int $teacher): ?array {
 function corporateAvailability(int $campaignId,int $teacherId,string $date): array {
     if(!dateValid($date)||$date<'2026-12-20'||$date>'2027-02-28')return [];
     if($date>='2026-12-28'&&$date<='2027-01-03')return [];
+    bookingTeacherAssignments();
     $now=(new DateTimeImmutable('now',new DateTimeZone('Asia/Tokyo')))->format('Y-m-d H:i:s');
     $q=db()->prepare('SELECT s.id,DATE_FORMAT(s.starts_at,"%H:%i") AS time
       FROM corporate_slots s WHERE s.campaign_id=? AND s.teacher_id=? AND DATE(s.starts_at)=?
       AND s.starts_at>? AND s.booked_id IS NULL
       AND NOT EXISTS (
          SELECT 1 FROM bookings b JOIN menus m ON m.id=b.menu_id
+         LEFT JOIN booking_teacher_assignments ba ON ba.booking_id=b.id
          LEFT JOIN stripe_payments sp ON sp.booking_id=b.id
-         WHERE m.teacher_id=s.teacher_id AND
+         WHERE COALESCE(ba.teacher_id,m.teacher_id)=s.teacher_id AND
            (b.status IN ("confirmed","pending_review") OR
              (b.status="pending_payment" AND sp.expires_at>NOW()))
            AND b.starts_at<s.ends_at AND b.ends_at>s.starts_at
@@ -218,6 +223,7 @@ function corporateRoute(string $action,string $method): void {
            ||($_SESSION['corporate_customer_email']??'')!==$email)
            fail('先にお客様情報を登録してください',401);
         $slotId=(int)($v['slot_id']??0);$teacher=(int)($v['teacher_id']??0);
+        bookingTeacherAssignments();
         $pdo=db();bookingLock($pdo);$pdo->beginTransaction();
         try{
             $q=$pdo->prepare('SELECT s.id,s.teacher_id,s.starts_at,s.ends_at,s.booked_id
@@ -234,8 +240,9 @@ function corporateRoute(string $action,string $method): void {
             }
             // The same instructor may also be assigned to general paid consultations.
             $conflict=$pdo->prepare('SELECT COUNT(*) FROM bookings b JOIN menus m ON m.id=b.menu_id
+              LEFT JOIN booking_teacher_assignments ba ON ba.booking_id=b.id
               LEFT JOIN stripe_payments sp ON sp.booking_id=b.id
-              WHERE m.teacher_id=? AND
+              WHERE COALESCE(ba.teacher_id,m.teacher_id)=? AND
                 (b.status IN ("confirmed","pending_review") OR
                  (b.status="pending_payment" AND sp.expires_at>NOW()))
                 AND b.starts_at<? AND b.ends_at>?');

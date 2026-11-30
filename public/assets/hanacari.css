@@ -356,6 +356,13 @@ header nav a{font-size:13px;color:#555}
 #adminView .hana-booking-actions [data-booking-action="delete"]{color:#8b4942}
 #adminView .hana-booking-action-status{font-weight:600}
 #adminView .hana-booking-action-status:empty{display:none}
+#adminView .hana-booking-assign{display:block;margin-top:6px;padding:6px 8px;font-size:12px;white-space:nowrap}
+#adminView #bookingTeacherDialog{width:min(410px,calc(100% - 32px));padding:22px;border:1px solid #dce8e5;border-radius:12px;color:#26323e}
+#adminView #bookingTeacherDialog::backdrop{background:#23374166}
+#adminView #bookingTeacherDialog h3{margin:0 0 13px}
+#adminView #bookingTeacherDialog select{margin:5px 0 14px}
+#adminView #bookingTeacherError{color:#a33828}
+#adminView #bookingTeacherError:empty{display:none}
 #adminView #corporateSlotsForm{scroll-margin-top:90px}
 #adminView #corporateSlotsForm [hidden]{display:none!important}
 #adminView .hana-slot-estimate{font-weight:700;color:#176751}

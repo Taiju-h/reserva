@@ -53,7 +53,11 @@ function bookingLock(PDO $pdo): void {
 function bookingUnlock(PDO $pdo): void {
     $pdo->query("SELECT RELEASE_LOCK('hanamaru-booking-writes')");
 }
-function prefs(): array { return db()->query('SELECT `key`,`value` FROM settings')->fetchAll(PDO::FETCH_KEY_PAIR); }
+function prefs(): array {
+    $prefs=db()->query('SELECT `key`,`value` FROM settings')->fetchAll(PDO::FETCH_KEY_PAIR);
+    if(in_array($prefs['site_name']??'',['','はなキャリ','はなきゃり'],true))$prefs['site_name']='ハナマルキャリア';
+    return $prefs;
+}
 function menus(bool $onlyActive=true): array {
     return db()->query('SELECT * FROM menus'.($onlyActive?' WHERE active=1':'').' ORDER BY id DESC')->fetchAll();
 }
@@ -85,12 +89,14 @@ function availability(int $menuId,string $date): array {
     $step=max(5,min(120,(int)($s['slot_minutes']??30)));
     $duration=(int)$m['duration'];$now=new DateTimeImmutable('now',$tz);
     stripeDb();
+    bookingTeacherAssignments();
     $rows=db()->prepare('SELECT b.starts_at, b.ends_at FROM bookings b
         JOIN menus bm ON bm.id=b.menu_id
+        LEFT JOIN booking_teacher_assignments ba ON ba.booking_id=b.id
         LEFT JOIN stripe_payments sp ON sp.booking_id=b.id
         WHERE (b.status IN (\'confirmed\',\'pending_review\') OR (b.status=\'pending_payment\' AND sp.expires_at > ?))
         AND b.starts_at < ? AND b.ends_at > ?
-        AND (? IS NULL OR bm.teacher_id IS NULL OR bm.teacher_id=?)');
+        AND (? IS NULL OR COALESCE(ba.teacher_id,bm.teacher_id) IS NULL OR COALESCE(ba.teacher_id,bm.teacher_id)=?)');
     $rows->execute([(new DateTimeImmutable())->format('Y-m-d H:i:s'),$end->format('Y-m-d H:i:s'),$start->format('Y-m-d H:i:s'),$teacherId,$teacherId]);
     $busy=$rows->fetchAll();
     // Prevent a paid/general menu from overlapping a confirmed company booking
@@ -202,6 +208,7 @@ try {
         $name=trim((string)($v['name']??''));$email=trim((string)($v['email']??''));$phone=trim((string)($v['phone']??''));$note=trim((string)($v['note']??''));
         if(mb_strlen($name)<1 || mb_strlen($name)>100 || !filter_var($email,FILTER_VALIDATE_EMAIL) || strlen($email)>254 || strlen($phone)>40 || mb_strlen($note)>1000) fail('入力内容をご確認ください');
         if(!preg_match('/^\d\d:\d\d$/',$time)) fail('時間が不正です');
+        bookingTeacherAssignments();
         $pdo=db();bookingLock($pdo);$pdo->beginTransaction();
         try {
             if(!in_array($time,availability($id,$date),true)) { $pdo->rollBack();fail('この時間は満席です。別の時間を選択してください',409); }
@@ -228,6 +235,7 @@ try {
         if(!dateValid($date)||!preg_match('/^(?:[01]\\d|2[0-3]):[0-5]\\d$/',$time)
             ||mb_strlen($name)<1||mb_strlen($name)>100||!filter_var($email,FILTER_VALIDATE_EMAIL)
             ||strlen($email)>254||strlen($phone)>40||mb_strlen($note)>1000) fail('予約情報が不正です');
+        bookingTeacherAssignments();
         $pdo=db();bookingLock($pdo);$pdo->beginTransaction();
         try{
             if(!in_array($time,availability($menuId,$date),true)){
@@ -311,9 +319,13 @@ try {
     if($action==='setStatus' && $method==='POST'){
         requireAdmin();checkCsrf();$v=body();$status=(string)($v['status']??'');$id=(int)($v['id']??0);
         if(!in_array($status,['confirmed','cancelled'],true)||$id<1)fail('不正な更新です');
-        $pdo=db();bookingLock($pdo);$pdo->beginTransaction();
+        bookingTeacherAssignments();
+        $pdo=db();$menuTeacher=menuTeacherExpression($pdo);bookingLock($pdo);$pdo->beginTransaction();
         try{
-            $stmt=$pdo->prepare('SELECT * FROM bookings WHERE id=?');$stmt->execute([$id]);$b=$stmt->fetch();
+            $stmt=$pdo->prepare("SELECT b.*,COALESCE(a.teacher_id,$menuTeacher) AS assigned_teacher
+                FROM bookings b JOIN menus m ON m.id=b.menu_id
+                LEFT JOIN booking_teacher_assignments a ON a.booking_id=b.id WHERE b.id=?");
+            $stmt->execute([$id]);$b=$stmt->fetch();
             if(!$b){$pdo->rollBack();fail('予約がありません',404);}
             if($status==='confirmed'){
                 $check=$pdo->prepare('SELECT state FROM stripe_payments WHERE booking_id=?');
@@ -322,6 +334,9 @@ try {
                 $stmt=$pdo->prepare('SELECT count(*) FROM bookings b LEFT JOIN stripe_payments p ON p.booking_id=b.id WHERE b.id<>? AND (b.status IN (\'confirmed\',\'pending_review\') OR (b.status=\'pending_payment\' AND p.expires_at>?)) AND b.starts_at<? AND b.ends_at>?');
                 $stmt->execute([$id,(new DateTimeImmutable())->format('Y-m-d H:i:s'),$b['ends_at'],$b['starts_at']]);
                 if((int)$stmt->fetchColumn()>0){$pdo->rollBack();fail('別の予約と重複します',409);}
+                if($b['assigned_teacher']!==null&&corporateTeacherOverlap($pdo,(int)$b['assigned_teacher'],$b['starts_at'],$b['ends_at'])){
+                    $pdo->rollBack();fail('担当講師の別の予約と重複します',409);
+                }
             }
             $stmt=$pdo->prepare('UPDATE bookings SET status=? WHERE id=?');$stmt->execute([$status,$id]);
             $pdo->commit();jsonOut(['ok'=>true]);
@@ -352,20 +367,23 @@ if(in_array(parse_url($_SERVER['REQUEST_URI']??'/',PHP_URL_PATH),['/instructor',
     require $root.'/public/instructor.php';
     exit;
 }
+if(rtrim((string)parse_url($_SERVER['REQUEST_URI']??'/',PHP_URL_PATH),'/')==='/admin'){
+    header('Cache-Control: private, no-store');
+}
 ?><!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>はなキャリ | ハナマルキャリアお仕事相談予約受付</title><link id="siteFavicon" rel="icon" href="/?action=favicon&amp;kind=<?=parse_url($_SERVER['REQUEST_URI']??'/',PHP_URL_PATH)==='/admin'?'admin':'public'?>&amp;v=20261123-1"><link rel="stylesheet" href="/assets/hanacari.css?v=20261201-booking-admin"><style>
+<title>ハナマルキャリア | お仕事相談予約受付</title><link id="siteFavicon" rel="icon" href="/?action=favicon&amp;kind=<?=parse_url($_SERVER['REQUEST_URI']??'/',PHP_URL_PATH)==='/admin'?'admin':'public'?>&amp;v=20261123-1"><link rel="stylesheet" href="/assets/hanacari.css?v=20261201-brand-teacher"><style>
 :root{font-family:system-ui,-apple-system,"Noto Sans JP",sans-serif;color:#26323e;background:#f6f7f9}*{box-sizing:border-box}body{margin:0}header{background:#fff;border-bottom:1px solid #e5e9ef;padding:19px max(20px,calc((100vw - 1040px)/2));display:flex;align-items:center;justify-content:space-between}header strong{font-size:22px;color:#1e6663}a{color:#1f7771;text-decoration:none}main{max-width:1040px;margin:32px auto;padding:0 16px}.hero{background:linear-gradient(120deg,#f3faf7,#e9f2f8);padding:34px;border-radius:14px;margin-bottom:25px}.hero h1{margin:0 0 8px;font-size:26px}section.panel{background:#fff;border:1px solid #e5e9ef;border-radius:12px;padding:24px;margin-bottom:18px;box-shadow:0 2px 12px #22334408}h2{font-size:19px;margin:0 0 18px}label{display:block;font-size:14px;font-weight:600;margin:13px 0 6px}input,select,textarea,button{font:inherit}input,select,textarea{width:100%;border:1px solid #ced6de;border-radius:8px;padding:11px;background:#fff}textarea{min-height:88px}button{border:0;border-radius:8px;padding:12px 18px;background:#257b76;color:white;font-weight:700;cursor:pointer}button:disabled{opacity:.45;cursor:not-allowed}button.secondary{color:#335;background:#ecf0f2}button.danger{background:#ae5050}.menus{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}.menu{border:1px solid #d7e0e3;background:#fff;padding:18px;text-align:left;border-radius:10px;cursor:pointer}.menu.selected{border:2px solid #257b76;background:#f0f9f7}.menu b{display:block;margin-bottom:6px}.menu small{display:block;margin-top:8px;color:#64717d}.times{display:grid;grid-template-columns:repeat(auto-fill,minmax(83px,1fr));gap:8px}.times button{background:#fff;color:#257b76;border:1px solid #91b9b6;padding:10px}.times button.chosen{background:#257b76;color:white}.row{display:grid;grid-template-columns:1fr 1fr;gap:14px}.muted{color:#687686}.hidden{display:none!important}.notice{background:#eff8f3;padding:16px;border-radius:8px;margin:16px 0}.error{background:#fff0ee;color:#a43626;padding:12px;border-radius:8px;margin:12px 0}table{border-collapse:collapse;width:100%;font-size:13px}th,td{padding:10px 7px;text-align:left;border-bottom:1px solid #e8edf1}th{background:#f7f9fa}.scroll{overflow:auto}.actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}nav{display:flex;gap:15px}footer{text-align:center;color:#71808b;padding:35px}@media(max-width:620px){.row{grid-template-columns:1fr}.hero{padding:22px}section.panel{padding:17px}header{padding:16px}.hero h1{font-size:22px}}
 </style></head><body>
-<header><strong id="brand">はなキャリ <span class="flower-mark">✿</span></strong><span class="header-subtitle">はなキャリ - ハナマルキャリアお仕事相談予約受付</span><nav><a href="/">予約</a><a href="#contact">お問い合わせ</a><a href="/admin">ログイン</a></nav></header>
-<main id="publicView"><div class="hero" id="siteHero"><p class="eyebrow">HANAMARU CAREER</p><h1 id="siteTitle">はなキャリ</h1><p>ハナマルキャリアお仕事相談予約受付</p></div><section class="corporate-entry-banner" aria-labelledby="corporateEntryHeading">
+<header><strong id="brand">ハナマルキャリア <span class="flower-mark">✿</span></strong><span class="header-subtitle">お仕事相談予約受付</span><nav><a href="/">予約</a><a href="#contact">お問い合わせ</a><a href="/admin">ログイン</a></nav></header>
+<main id="publicView"><div class="hero" id="siteHero"><p class="eyebrow">HANAMARU CAREER</p><h1 id="siteTitle">ハナマルキャリア</h1><p>ハナマルキャリアお仕事相談予約受付</p></div><section class="corporate-entry-banner" aria-labelledby="corporateEntryHeading">
   <div><strong id="corporateEntryHeading">丹青社専用・セカンドキャリア相談</strong>
   <p>会社からご案内された方はこちらから。先生を選んで、空いている時間を予約できます。利用者の決済は不要です。</p></div>
   <a class="corporate-entry-link" href="/tanseisha">丹青社専用の予約へ</a>
 </section><div class="reserva-public-grid"><div class="business-info"><div><strong>所在地</strong><p>東京都渋谷区渋谷2-10-16 池川ビル4階</p></div><div><strong>営業時間</strong><p>月曜〜日曜　07:00〜22:00</p></div></div>
 <div class="reserva-menu-side"><section class="panel" id="menuSection"><h2>予約メニュー</h2><p class="muted">ご希望の相談メニューをお選びください。</p><div class="menus" id="menus"></div></section></div></div>
-<section class="career-features" aria-label="はなキャリの特徴">
-  <div class="feature-intro"><h2>はなキャリのキャリア相談</h2><p>起業・経営・これからの働き方まで、一人ひとりの状況に合わせてご相談いただけます。</p></div>
+<section class="career-features" aria-label="ハナマルキャリアの特徴">
+  <div class="feature-intro"><h2>ハナマルキャリアのキャリア相談</h2><p>起業・経営・これからの働き方まで、一人ひとりの状況に合わせてご相談いただけます。</p></div>
   <div class="feature-list">
     <div class="feature-item"><span class="feature-icon" aria-hidden="true">♧</span><strong>一人ひとりに寄り添う</strong><p>マンツーマンの個別相談</p></div>
     <div class="feature-item"><span class="feature-icon" aria-hidden="true">✧</span><strong>仕事とキャリアの相談</strong><p>起業・経営・働き方の悩み</p></div>
@@ -416,6 +434,14 @@ if(in_array(parse_url($_SERVER['REQUEST_URI']??'/',PHP_URL_PATH),['/instructor',
 <p class="muted" id="bookingListStatus" role="status"></p>
 <p class="hana-booking-action-status" id="bookingActionStatus" role="status"></p>
 <div class="scroll"><table class="hana-booking-table"><thead><tr><th scope="col">日時</th><th scope="col">予約内容</th><th scope="col">担当講師</th><th scope="col">お客様</th><th scope="col">状態</th><th scope="col">操作</th></tr></thead><tbody id="bookings"></tbody></table></div>
+<dialog id="bookingTeacherDialog" aria-labelledby="bookingTeacherDialogTitle">
+<form id="bookingTeacherForm">
+<h3 id="bookingTeacherDialogTitle">担当講師を設定</h3>
+<label>担当講師<select id="bookingTeacherSelect" name="teacher_id"></select></label>
+<div class="actions"><button type="submit">担当講師を保存</button><button type="button" class="secondary" id="closeBookingTeacherDialog">閉じる</button></div>
+<p id="bookingTeacherError" role="status"></p>
+</form>
+</dialog>
 </section>
 <section class="panel admin-pane" data-admin-section="manual"><h2>管理者による予約登録</h2><form id="adminBookingForm">
 <div class="row"><div><label>メニュー</label><select name="menu_id" id="adminBookMenu" required></select></div><div><label>日付</label><input type="date" name="date" required></div></div>
@@ -504,7 +530,7 @@ if(in_array(parse_url($_SERVER['REQUEST_URI']??'/',PHP_URL_PATH),['/instructor',
 </section></div></div></div></main>
 <footer>Hanamaru Reservation Platform</footer>
 <script src="/assets/operations.js?v=20261123-explain2" defer></script>
-<script src="/assets/corporate-admin.js?v=20261130-2" defer></script>
+<script src="/assets/corporate-admin.js?v=20261201-1" defer></script>
 <script src="/assets/instructor-admin.js?v=20261126-1" defer></script>
 <script src="/assets/corporate-roster-admin.js?v=20261126-1" defer></script>
 <script src="/assets/scheduling-admin.js?v=20261123-schedule2" defer></script>
@@ -512,7 +538,7 @@ if(in_array(parse_url($_SERVER['REQUEST_URI']??'/',PHP_URL_PATH),['/instructor',
 <script src="/assets/favicon-admin.js?v=20261123-1" defer></script>
 <script src="/assets/teacher-profiles-admin.js?v=20261123-profile3" defer></script>
 <script src="/assets/site-extras.js" defer></script>
-<script src="/assets/booking-admin.js?v=20261201-1"></script>
+<script src="/assets/booking-admin.js?v=20261201-2"></script>
 <script>
 'use strict';
 let cfg={},pickedMenu=null,pickedTime='',csrfToken='';

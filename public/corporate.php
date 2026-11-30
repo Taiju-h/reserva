@@ -14,16 +14,16 @@ $previewJson=$preview ? json_encode($corporatePreview,
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>丹青社 セカンドキャリア相談 | はなキャリ</title>
+<title>丹青社 セカンドキャリア相談 | ハナマルキャリア</title>
 <link rel="icon" href="/?action=favicon&amp;kind=public">
 <link rel="stylesheet" href="/assets/corporate.css?v=20261126">
 </head>
 <body>
-<header><a href="/" class="brand">はなキャリ</a><span>丹青社 セカンドキャリア相談</span></header>
+<header><a href="/" class="brand">ハナマルキャリア</a><span>丹青社 セカンドキャリア相談</span></header>
 <main>
 <section class="intro">
 <p class="eyebrow">企業向け・費用は会社負担</p>
-<h1>60歳以降のセカンドキャリア相談</h1>
+<h1>セカンドキャリア相談</h1>
 <p>2026年12月20日〜2027年2月28日（12月28日〜1月3日はお休み）</p>
 <p>相談50分＋記録・休憩10分の、1回60分枠です。利用者の方にお支払いは発生しません。</p>
 <?php if($preview): ?>

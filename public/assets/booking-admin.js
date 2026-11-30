@@ -8,6 +8,9 @@ const statusFilter=get('bookingStatusFilter');
 const trashFilter=get('bookingTrashFilter');
 const listStatus=get('bookingListStatus');
 const actionStatus=get('bookingActionStatus');
+const teacherDialog=get('bookingTeacherDialog');
+const teacherForm=get('bookingTeacherForm');
+const teacherSelect=get('bookingTeacherSelect');
 const isCorporate=new URLSearchParams(location.search).get('view')==='tanseisha';
 const statuses={
   pending_review:['申込み確認待ち','waiting'],
@@ -25,6 +28,8 @@ const dayFormat=new Intl.DateTimeFormat('ja-JP',{
   year:'numeric',month:'numeric',day:'numeric',weekday:'short',timeZone:'Asia/Tokyo'
 });
 let bookings=[];
+let teachers=[];
+let editingBookingId=null;
 let requestId=0;
 let loading=false;
 
@@ -67,7 +72,9 @@ function renderRow(booking){
     bookingActions(booking)+makeAction(booking,'delete','削除','この予約を一覧から削除しますか？　予約枠を空ける場合は「予約を取消」を選んでください。');
   return '<tr><td class="hana-booking-time"><small>'+esc(formatDay(date))+'</small><strong>'+esc(time)+'</strong></td>'+
     '<td><strong>'+esc(title)+'</strong><small>予約番号 '+Number(booking.id)+'</small></td>'+
-    '<td><strong>'+esc(booking.teacher_name||'担当講師未設定')+'</strong></td>'+
+    '<td><strong>'+esc(booking.teacher_name||'担当講師未設定')+'</strong>'+
+    (!isCorporate&&!booking.deleted_at?'<button type="button" class="secondary hana-booking-assign" data-assign-booking="'+Number(booking.id)+'">'+
+      (booking.teacher_name?'担当を変更':'担当を選ぶ')+'</button>':'')+'</td>'+
     '<td><strong>'+esc(booking.customer_name)+'</strong>'+
     (meta?'<details><summary>連絡先・詳細</summary><div class="hana-booking-contact">'+meta+'</div></details>':'')+'</td>'+
     '<td><span class="hana-booking-status '+tone+'">'+esc(label)+'</span>'+
@@ -95,7 +102,39 @@ search.addEventListener('input',render);
 dateFilter.addEventListener('change',render);
 statusFilter.addEventListener('change',render);
 trashFilter.addEventListener('change',refresh);
+get('closeBookingTeacherDialog').addEventListener('click',()=>teacherDialog.close());
+function openTeacherForm(id){
+  const booking=bookings.find(item=>Number(item.id)===id);
+  if(!booking)return;
+  const assigned=Number(booking.assigned_teacher_id)||0;
+  editingBookingId=id;
+  get('bookingTeacherDialogTitle').textContent='担当講師を設定（予約番号 '+id+'）';
+  get('bookingTeacherError').textContent='';
+  teacherSelect.innerHTML='<option value="0">メニューの担当講師を使う</option>'+
+    teachers.map(teacher=>'<option value="'+Number(teacher.id)+'">'+esc(teacher.name)+'</option>').join('');
+  if(assigned&&!teachers.some(teacher=>Number(teacher.id)===assigned)){
+    teacherSelect.insertAdjacentHTML('beforeend','<option value="'+assigned+'" disabled>'+esc(booking.teacher_name)+'（停止中）</option>');
+  }
+  teacherSelect.value=String(assigned);
+  teacherDialog.showModal();
+}
+teacherForm.addEventListener('submit',async event=>{
+  event.preventDefault();
+  if(!editingBookingId)return;
+  const save=teacherForm.querySelector('[type=submit]');
+  if(save.disabled)return;
+  save.disabled=true;
+  try{
+    await api('assignBookingTeacher',{}, {id:editingBookingId,teacher_id:Number(teacherSelect.value)});
+    teacherDialog.close();
+    actionStatus.textContent='担当講師を保存しました。';
+    await refresh();
+  }catch(e){get('bookingTeacherError').textContent=e.message;}
+  finally{save.disabled=false;}
+});
 rows.addEventListener('click',async event=>{
+  const assign=event.target.closest('[data-assign-booking]');
+  if(assign&&!loading){openTeacherForm(Number(assign.dataset.assignBooking));return;}
   const button=event.target.closest('[data-booking-id]');
   if(loading||!button||button.disabled)return;
   const {bookingId,bookingAction,bookingQuestion}=button.dataset;
@@ -125,9 +164,10 @@ async function refresh(){
   listStatus.textContent='予約を読み込み中…';
   try{
     const params=trashFilter.value==='deleted'?{deleted:'1'}:{};
-    const loaded=(await api(isCorporate?'corporateBookingList':'generalBookingList',params)).bookings;
+    const loaded=await api(isCorporate?'corporateBookingList':'generalBookingList',params);
     if(id!==requestId)return;
-    bookings=loaded||[];
+    bookings=loaded.bookings||[];
+    teachers=loaded.teachers||[];
     loading=false;
     render();
   }catch(e){

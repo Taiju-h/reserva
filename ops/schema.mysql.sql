@@ -71,7 +71,7 @@ INSERT INTO menus(name,description,duration,price,active)
  WHERE NOT EXISTS (SELECT 1 FROM menus);
 
 INSERT IGNORE INTO settings (`key`,`value`) VALUES
- ('site_name','はなキャリ'),('open_time','07:00'),('close_time','22:00'),
+ ('site_name','ハナマルキャリア'),('open_time','07:00'),('close_time','22:00'),
  ('slot_minutes','30'),('closed_weekdays',''),('closed_dates',''),
  ('lead_minutes','60'),('max_advance_days','90');
 
@@ -131,6 +131,13 @@ CREATE TABLE IF NOT EXISTS schedule_rules (
  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
  INDEX idx_schedule_rules_scope(scope,target_id,enabled),
  INDEX idx_schedule_rules_dates(start_date,end_date)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS booking_teacher_assignments (
+ booking_id BIGINT UNSIGNED PRIMARY KEY,
+ teacher_id BIGINT UNSIGNED NOT NULL,
+ CONSTRAINT fk_booking_teacher_override_booking FOREIGN KEY (booking_id) REFERENCES bookings(id) ON DELETE CASCADE,
+ CONSTRAINT fk_booking_teacher_override_teacher FOREIGN KEY (teacher_id) REFERENCES teachers(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Instructor profiles / qualification master (new installations).

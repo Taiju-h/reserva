@@ -53,4 +53,4 @@ jobs:
         run: |
           set -euo pipefail
           ssh -i ~/.ssh/deploy_key -p "$DEPLOY_SSH_PORT" -o BatchMode=yes -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes "$DEPLOY_TARGET" \
-            "bash /var/www/hanamaru/ops/deploy.sh $DEPLOY_SHA"
+            "sudo -n /bin/bash /var/www/hanamaru/ops/deploy.sh $DEPLOY_SHA"

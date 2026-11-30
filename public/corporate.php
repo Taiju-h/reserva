@@ -1,7 +1,12 @@
 <?php
 // Dedicated company-funded pilot page. No Stripe and no public menu shortcuts.
 declare(strict_types=1);
+if(!isset($corporateAcceptingReservations)){
+    header('Location: /tanseisha',true,302);
+    exit;
+}
 $preview=isset($corporatePreview);
+$showReservationForm=$preview||$corporateAcceptingReservations;
 $previewJson=$preview ? json_encode($corporatePreview,
     JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT|JSON_INVALID_UTF8_SUBSTITUTE|JSON_THROW_ON_ERROR) : '';
 ?><!doctype html>
@@ -25,6 +30,13 @@ $previewJson=$preview ? json_encode($corporatePreview,
 <p class="privacy"><strong>管理者向け予約テスト</strong>　登録済みの講師とテスト用の空き枠を表示します。入力内容や予約は保存されず、メールも送信されません。<br><a href="/admin?page=corporate">丹青社の管理画面へ</a></p>
 <?php endif; ?>
 </section>
+<?php if(!$showReservationForm): ?>
+<section class="panel" aria-labelledby="reservationOpeningStatus">
+<h2 id="reservationOpeningStatus">予約受付は準備中です</h2>
+<p>受付開始のご案内をお待ちください。</p>
+<p><a href="/admin?page=corporate">管理者ログイン・予約テスト</a></p>
+</section>
+<?php else: ?>
 <div class="stepbar"><span id="step1label" class="active">1. お客様情報</span><span id="step2label">2. 先生を選ぶ</span><span id="step3label">3. 日時を選ぶ</span></div>
 <section id="step1" class="panel">
 <h2>はじめにお客様情報をご入力ください</h2>
@@ -76,9 +88,12 @@ $previewJson=$preview ? json_encode($corporatePreview,
 <p>本ページでのカード決済はありません。予約番号をお控えください。</p>
 <?php endif; ?>
 </section>
+<?php endif; ?>
 </main>
 <?php if($preview): ?>
 <script type="application/json" id="corporatePreviewData"><?= $previewJson ?></script>
 <?php endif; ?>
+<?php if($showReservationForm): ?>
 <script src="/assets/corporate.js?v=20261130-1" defer></script>
+<?php endif; ?>
 </body></html>

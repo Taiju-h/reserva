@@ -327,10 +327,12 @@ try {
     }
     if($action!=='') fail('APIが見つかりません',404);
     if(in_array(parse_url($_SERVER['REQUEST_URI']??'/',PHP_URL_PATH),['/tanseisha','/tanseisha/'],true)){
-        if(($_GET['preview']??'')==='1'){
-            requireAdmin();
-            header('Cache-Control: private, no-store');
-            $campaign=corporateCampaign();
+        header('Cache-Control: private, no-store');
+        $previewRequested=($_GET['preview']??'')==='1';
+        if($previewRequested)requireAdmin();
+        $campaign=corporateCampaign();
+        $corporateAcceptingReservations=corporateAuthorized($campaign);
+        if($previewRequested||($campaign&&!$corporateAcceptingReservations&&admin())){
             if(!$campaign)fail('先に案件と担当講師を保存してください',404);
             $corporatePreview=[
                 'teachers'=>corporateCampaignTeachers((int)$campaign['id'],true),

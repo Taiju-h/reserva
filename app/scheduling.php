@@ -39,7 +39,7 @@ function teacherDirectoryRoute(string $action,string $method): void {
           '0 AS qualification_count';
         $query.=' FROM teachers t';
         if($hasProfiles)$query.=' LEFT JOIN teacher_profiles p ON p.teacher_id=t.id';
-        $query.=' ORDER BY t.id';
+        $query.=' ORDER BY t.active DESC, t.id';
         $rows=db()->query($query)->fetchAll();
         $statistics=['profiles'=>0,'photos'=>0,'careers'=>0,'qualifications'=>0];
         foreach($rows as $row){

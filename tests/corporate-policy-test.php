@@ -43,5 +43,19 @@ foreach($intervals as [$start,$end,$expected]){
         fwrite(STDERR,"FAIL: interval $start - $end\n");$failed++;
     }
 }
+$preview=corporatePreviewSlots('2026-12-20','2027-02-28');
+$previewCases=[
+    ['2026-12-19',[]],
+    ['2026-12-20',['09:00','10:00','11:00','12:00','13:00','14:00','15:00','16:00','17:00','18:00','19:00']],
+    ['2026-12-21',['08:00','18:00','19:00']],
+    ['2027-01-03',[]],
+    ['2027-02-28',['09:00','10:00','11:00','12:00','13:00','14:00','15:00','16:00','17:00','18:00','19:00']],
+    ['2027-03-01',[]],
+];
+foreach($previewCases as [$date,$expected]){
+    if(array_column($preview[$date]??[],'time')!==$expected){
+        fwrite(STDERR,"FAIL: preview slots for $date\n");$failed++;
+    }
+}
 if($failed){fwrite(STDERR,"$failed corporate schedule test failures\n");exit(1);}
-echo "PASS ".(count($cases)+count($intervals))." corporate scheduling cases\n";
+echo "PASS ".(count($cases)+count($intervals)+count($previewCases))." corporate scheduling cases\n";

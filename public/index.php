@@ -326,13 +326,25 @@ try {
         finally {bookingUnlock($pdo);}
     }
     if($action!=='') fail('APIが見つかりません',404);
+    if(in_array(parse_url($_SERVER['REQUEST_URI']??'/',PHP_URL_PATH),['/tanseisha','/tanseisha/'],true)){
+        if(($_GET['preview']??'')==='1'){
+            requireAdmin();
+            header('Cache-Control: private, no-store');
+            $campaign=corporateCampaign();
+            if(!$campaign)fail('先に案件と担当講師を保存してください',404);
+            $corporatePreview=[
+                'teachers'=>corporateCampaignTeachers((int)$campaign['id'],true),
+                'slots'=>corporatePreviewSlots($campaign['starts_on'],$campaign['ends_on']),
+                'starts_on'=>$campaign['starts_on'],
+                'ends_on'=>$campaign['ends_on'],
+            ];
+        }
+        require $root.'/public/corporate.php';
+        exit;
+    }
 }catch(Throwable $e){error_log('[reserva] '.$e->getMessage());fail('処理に失敗しました。管理者にお問い合わせください',500);}
 if(in_array(parse_url($_SERVER['REQUEST_URI']??'/',PHP_URL_PATH),['/instructor','/instructor/'],true)){
     require $root.'/public/instructor.php';
-    exit;
-}
-if(in_array(parse_url($_SERVER['REQUEST_URI']??'/',PHP_URL_PATH),['/tanseisha','/tanseisha/'],true)){
-    require $root.'/public/corporate.php';
     exit;
 }
 ?><!doctype html>
@@ -475,7 +487,7 @@ if(in_array(parse_url($_SERVER['REQUEST_URI']??'/',PHP_URL_PATH),['/tanseisha','
 </section></div></div></div></main>
 <footer>Hanamaru Reservation Platform</footer>
 <script src="/assets/operations.js?v=20261123-explain2" defer></script>
-<script src="/assets/corporate-admin.js?v=20261126-3" defer></script>
+<script src="/assets/corporate-admin.js?v=20261130-1" defer></script>
 <script src="/assets/instructor-admin.js?v=20261126-1" defer></script>
 <script src="/assets/corporate-roster-admin.js?v=20261126-1" defer></script>
 <script src="/assets/scheduling-admin.js?v=20261123-schedule2" defer></script>

@@ -1,9 +1,12 @@
 'use strict';
 (()=>{
 const $=id=>document.getElementById(id);
+const previewData=$('corporatePreviewData');
+const preview=previewData?JSON.parse(previewData.textContent):null;
 const escapeHtml=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const state={user:null,teachers:[],teacher:null,slot:null,csrf:'',requireEmailVerification:false};
 async function request(action,payload){
+  if(preview)throw Error('テスト画面では実際の予約手続きは行えません。');
   const response=await fetch('/?action='+encodeURIComponent(action),{
     method:'POST',credentials:'same-origin',
     headers:{'Content-Type':'application/json','X-CSRF-Token':state.csrf},
@@ -22,6 +25,12 @@ function show(page){
   $('emailVerification').hidden=page!=='verify';
 }
 async function start(){
+  if(preview){
+    $('consultDate').min=preview.starts_on;
+    $('consultDate').max=preview.ends_on;
+    $('consultDate').value=preview.starts_on;
+    return;
+  }
   try{
     const response=await fetch('/?action=config',{credentials:'same-origin'});
     const data=await response.json();
@@ -58,9 +67,9 @@ $('identity').addEventListener('submit',async event=>{
   finally{button.disabled=false;}
 });
 async function finishIdentity(){
-    const result=await request('corporateAccess',state.user);
+    const result=preview||await request('corporateAccess',state.user);
     state.teachers=result.teachers||[];
-    if(!state.teachers.length)throw Error('現在公開されている先生がいません。事務局へご確認ください');
+    if(!state.teachers.length)throw Error(preview?'案件設定で担当講師を登録してください。':'現在公開されている先生がいません。事務局へご確認ください');
     $('teacherCards').innerHTML=state.teachers.map(t=>'<article class="teacher">'+
        (t.photo_url?'<img src="'+escapeHtml(t.photo_url)+'" alt="'+escapeHtml(t.name)+'先生の写真" loading="lazy">':'<div class="no-photo">写真準備中</div>')+
        '<div class="teacher-text"><h3>'+escapeHtml(t.name)+'</h3><p>'+escapeHtml(t.summary||t.career?.slice(0,200)||'詳しいプロフィールは準備中です')+'</p></div>'+
@@ -92,7 +101,7 @@ async function loadSlots(){
   if(!date||!state.teacher||!state.user)return;
   $('consultSlots').textContent='空き枠を確認しています…';
   try{
-    const result=await request('corporateAvailability',{
+    const result=preview?{slots:preview.slots[date]||[]}:await request('corporateAvailability',{
       teacher_id:Number(state.teacher.id),date
     });
     if(date!==$('consultDate').value)return;
@@ -114,6 +123,12 @@ $('backToIdentity').addEventListener('click',()=>show(1));
 $('backToTeachers').addEventListener('click',()=>{state.slot=null;show(2);});
 $('confirmBooking').addEventListener('click',async()=>{
   if(!state.user||!state.teacher||!state.slot)return;
+  if(preview){
+    $('confirmation').textContent=state.teacher.name+'先生 / '+$('consultDate').value+' '+state.slot.time+
+      '開始（50分相談＋10分）。テスト完了です。';
+    show('complete');
+    return;
+  }
   const btn=$('confirmBooking');btn.disabled=true;
   $('bookingMessage').textContent='';
   try{

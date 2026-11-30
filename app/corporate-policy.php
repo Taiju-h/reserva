@@ -27,3 +27,17 @@ function corporateAllowedInterval(string $start,string $end): bool {
     return corporateAllowedStart($begin->format('Y-m-d'),$begin->format('H:i'))
        && $finish->getTimestamp()-$begin->getTimestamp()===3600;
 }
+function corporatePreviewSlots(string $startsOn,string $endsOn): array {
+    $zone=new DateTimeZone('Asia/Tokyo');
+    $start=new DateTimeImmutable($startsOn,$zone);
+    $end=new DateTimeImmutable($endsOn,$zone);
+    $slots=[];
+    foreach(new DatePeriod($start,new DateInterval('P1D'),$end,DatePeriod::INCLUDE_END_DATE) as $day){
+        $date=$day->format('Y-m-d');
+        for($hour=8;$hour<=19;$hour++){
+            $time=sprintf('%02d:00',$hour);
+            if(corporateAllowedStart($date,$time))$slots[$date][]=['id'=>$hour,'time'=>$time];
+        }
+    }
+    return $slots;
+}

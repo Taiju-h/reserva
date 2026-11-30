@@ -14,6 +14,31 @@ require_once __DIR__.'/corporate-policy.php';
 function corporateTimeAllowed(string $date,string $time): bool {
     return corporateAllowedStart($date,$time);
 }
+function corporateCampaignTeachers(int $campaignId,bool $preview=false): array {
+    $q=db()->prepare('SELECT t.id,t.name,COALESCE(p.summary,"") AS summary,
+         COALESCE(p.career,"") AS career,COALESCE(p.photo_path,"") AS photo_path,
+         a.teacher_id IS NOT NULL AS has_photo_asset
+       FROM corporate_teachers ct JOIN teachers t ON t.id=ct.teacher_id
+       LEFT JOIN teacher_profiles p ON p.teacher_id=t.id
+       LEFT JOIN teacher_photo_assets a ON a.teacher_id=t.id
+       WHERE ct.campaign_id=? AND ct.enabled=1 AND t.active=1 ORDER BY t.name');
+    $q->execute([$campaignId]);
+    $teachers=$q->fetchAll(PDO::FETCH_ASSOC);
+    foreach($teachers as &$teacher){
+        $path=$teacher['photo_path'];
+        $teacher['photo_url']=null;
+        if(str_starts_with($path,'/uploads/teacher-photos/')){
+            $teacher['photo_url']=$path;
+        }elseif($teacher['has_photo_asset']){
+            $teacher['photo_url']=$preview
+                ? '/?action=teacherPhoto&id='.$teacher['id']
+                : '/?action=corporatePortrait&teacher_id='.$teacher['id'];
+        }
+        unset($teacher['has_photo_asset']);
+    }
+    unset($teacher);
+    return $teachers;
+}
 function corporateTeacherName(int $teacher): ?array {
     $q=db()->prepare('SELECT t.id,t.name,COALESCE(p.summary,"") AS summary,COALESCE(p.career,"") AS career,
           COALESCE(p.photo_path,"") AS photo_path
@@ -129,24 +154,8 @@ function corporateRoute(string $action,string $method): void {
         $_SESSION['corporate_customer_id']=(int)$q->fetchColumn();
         $_SESSION['corporate_campaign_id']=(int)$campaign['id'];
         $_SESSION['corporate_customer_email']=$email;
-        $q=db()->prepare('SELECT t.id,t.name,COALESCE(p.summary,"") AS summary,
-             COALESCE(p.career,"") AS career,COALESCE(p.photo_path,"") AS photo_path
-           FROM corporate_teachers ct JOIN teachers t ON t.id=ct.teacher_id
-           LEFT JOIN teacher_profiles p ON p.teacher_id=t.id
-           WHERE ct.campaign_id=? AND ct.enabled=1 AND t.active=1 ORDER BY t.name');
-        $q->execute([$campaign['id']]);$teachers=$q->fetchAll(PDO::FETCH_ASSOC);
-        foreach($teachers as &$t){
-            $path=(string)$t['photo_path'];
-            if(str_starts_with($path,'/uploads/teacher-photos/'))
-                $t['photo_url']=$path;
-            else {
-                $q=db()->prepare('SELECT COUNT(*) FROM teacher_photo_assets WHERE teacher_id=?');
-                $q->execute([$t['id']]);
-                $t['photo_url']=(int)$q->fetchColumn()>0?'/?action=corporatePortrait&teacher_id='.$t['id']:null;
-            }
-        }
-        unset($t);
-        jsonOut(['ok'=>true,'campaign_name'=>$campaign['name'],'teachers'=>$teachers]);
+        jsonOut(['ok'=>true,'campaign_name'=>$campaign['name'],
+            'teachers'=>corporateCampaignTeachers((int)$campaign['id'])]);
     }
     if($action==='corporatePortrait' && $method==='GET'){
         $campaign=corporateCampaign();

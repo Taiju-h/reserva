@@ -6,7 +6,7 @@ const preview=previewData?JSON.parse(previewData.textContent):null;
 const escapeHtml=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const state={user:null,teachers:[],teacher:null,slot:null,csrf:'',requireEmailVerification:false};
 async function request(action,payload){
-  if(preview)throw Error('テスト画面では実際の予約手続きは行えません。');
+  if(preview)throw Error('この画面は予約内容の確認専用です。');
   const response=await fetch('/?action='+encodeURIComponent(action),{
     method:'POST',credentials:'same-origin',
     headers:{'Content-Type':'application/json','X-CSRF-Token':state.csrf},
@@ -125,7 +125,7 @@ $('confirmBooking').addEventListener('click',async()=>{
   if(!state.user||!state.teacher||!state.slot)return;
   if(preview){
     $('confirmation').textContent=state.teacher.name+'先生 / '+$('consultDate').value+' '+state.slot.time+
-      '開始（50分相談＋10分）。テスト完了です。';
+      '開始（50分相談＋10分）。入力内容と予約は保存されていません。';
     show('complete');
     return;
   }

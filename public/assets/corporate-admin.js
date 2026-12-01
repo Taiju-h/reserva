@@ -58,7 +58,7 @@ function render(){
     '<button type="submit" disabled>予約枠を登録</button></form><p id="corporateSlotsStatus" role="status"></p>'+
     '<h3>Zoom連携</h3><div id="corporateZoomStatus" role="status">設定確認中…</div>'+ 
     '<h3>公開状態</h3><p><strong>'+(campaign.published?'公開中':'非公開（準備中）')+'</strong></p>'+
-    (campaign.name?'<p><a href="/tanseisha?preview=1" target="_blank" rel="noopener">予約画面をテストする</a></p>':'')+
+    (campaign.name?'<p><a href="/tanseisha?preview=1" target="_blank" rel="noopener">予約画面を確認する</a></p>':'')+
     '<button type="button" id="corporatePublish" class="secondary" '+(!campaign.name?'disabled':'')+'>'+(campaign.published?'予約受付を停止する':'10名と空き枠を確認して公開する')+'</button>'+
     '<h3>予約枠一覧（直近120件表示）</h3><div class="scroll"><table><thead><tr><th>日時</th><th>先生</th><th>状態</th><th>操作</th></tr></thead><tbody>'+slots+'</tbody></table></div>'+
     '<h3>実績・請求集計</h3><p>見積：30名 × 8,000円 = 240,000円（構築費別）</p>'+

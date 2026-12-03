@@ -13,11 +13,18 @@ function corporateCampaign(): array {
 function corporateAuthorized(array $campaign): bool {
     return $campaign && (int)$campaign['published']===1;
 }
+function corporatePublicationReviewRecorded(int $campaignId): bool {
+    $q=db()->prepare('SELECT 1 FROM settings WHERE `key`=?');
+    $q->execute(['corporate_publication_review_'.$campaignId]);
+    return (bool)$q->fetchColumn();
+}
 function corporatePublicationBlockers(array $campaign): array {
     if(!$campaign)return ['案件と担当講師を登録してください'];
     $blockers=[];
-    if(setting('CORPORATE_TLS_APPROVED')!=='yes')$blockers[]='サーバー設定でSSLの確認が完了していません';
-    if(setting('CORPORATE_PRIVACY_APPROVED')!=='yes')$blockers[]='個人情報の取り扱いの確認が完了していません';
+    if(!corporatePublicationReviewRecorded((int)$campaign['id'])){
+        if(setting('CORPORATE_TLS_APPROVED')!=='yes')$blockers[]='SSL接続の確認が未登録です';
+        if(setting('CORPORATE_PRIVACY_APPROVED')!=='yes')$blockers[]='個人情報の取り扱いの確認が未登録です';
+    }
     if(corporateEmailVerificationRequired()&&!corporateEmailReady())$blockers[]='メール本人確認に必要な送信設定が未完了です';
     $q=db()->prepare('SELECT EXISTS(SELECT 1 FROM corporate_teachers ct JOIN teachers t ON t.id=ct.teacher_id
         WHERE ct.campaign_id=? AND ct.enabled=1 AND t.active=1)');
@@ -359,6 +366,9 @@ function corporateRoute(string $action,string $method): void {
            'starts_on'=>$campaign['starts_on'],'ends_on'=>$campaign['ends_on']]:null,
            'teachers'=>$teachers,'assigned'=>$assigned,'slots'=>$slots,'bookings'=>$bookings,
            'publication_blockers'=>corporateAuthorized($campaign)?[]:corporatePublicationBlockers($campaign),
+           'publication_review_required'=>$campaign && !corporatePublicationReviewRecorded((int)$campaign['id']) &&
+               (setting('CORPORATE_TLS_APPROVED')!=='yes'||setting('CORPORATE_PRIVACY_APPROVED')!=='yes'),
+           'can_manage_publication'=>isMasterAdmin(),
            'slot_times'=>$campaign?corporateSlotTimes($campaign['starts_on'],$campaign['ends_on']):[],
            'counts'=>$counts,'completed_total_jpy'=>($counts['completed']??0)*(int)$campaign['unit_price']]);
     }
@@ -393,6 +403,16 @@ function corporateRoute(string $action,string $method): void {
           }
           $pdo->commit();jsonOut(['ok'=>true]);
         }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
+    }
+    if($action==='corporatePublicationReview' && $method==='POST'){
+        requireMasterAdmin();checkCsrf();
+        $campaign=corporateCampaign();
+        if(!$campaign)fail('先に案件を登録してください');
+        if(($_SERVER['HTTPS']??'')!=='on')fail('HTTPSで管理画面を開いてください',409);
+        if((body()['privacy_confirmed']??false)!==true)fail('個人情報の取り扱いを確認してください');
+        $q=db()->prepare('INSERT INTO settings (`key`,`value`) VALUES (?,NOW()) ON DUPLICATE KEY UPDATE `value`=NOW()');
+        $q->execute(['corporate_publication_review_'.(int)$campaign['id']]);
+        jsonOut(['ok'=>true]);
     }
     if($action==='corporatePublish' && $method==='POST'){
         requireMasterAdmin();checkCsrf();$v=body();$campaign=corporateCampaign();

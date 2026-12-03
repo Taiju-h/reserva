@@ -61,7 +61,8 @@ function render(){
     '<h3>公開状態</h3><p><strong>'+(campaign.published?'公開中':'非公開（準備中）')+'</strong></p>'+
     (campaign.name?'<p><a href="/tanseisha?preview=1" target="_blank" rel="noopener">予約画面を確認する</a></p>':'')+
     (publicationBlockers.length?'<ul id="corporatePublicationBlockers">'+publicationBlockers.map(reason=>'<li>'+esc(reason)+'</li>').join('')+'</ul>':'')+
-    '<button type="button" id="corporatePublish" class="secondary" '+(!campaign.name||publicationBlockers.length?'disabled':'')+'>'+(campaign.published?'予約受付を停止する':'予約受付を公開する')+'</button>'+
+    (data.can_manage_publication&&data.publication_review_required?'<form id="corporatePublicationReview"><label><input type="checkbox" required> 個人情報の利用目的・保存・アクセス権を確認しました</label><button type="submit" class="secondary">確認を記録する</button></form><p id="corporatePublicationReviewStatus" role="status"></p>':'')+
+    (data.can_manage_publication?'<button type="button" id="corporatePublish" class="secondary" '+(!campaign.name||publicationBlockers.length?'disabled':'')+'>'+(campaign.published?'予約受付を停止する':'予約受付を公開する')+'</button>':'')+
     '<h3>予約枠一覧（直近120件表示）</h3><div class="scroll"><table><thead><tr><th>日時</th><th>先生</th><th>状態</th><th>操作</th></tr></thead><tbody>'+slots+'</tbody></table></div>'+
     '<h3>実績・請求集計</h3><p>見積：30名 × 8,000円 = 240,000円（構築費別）</p>'+
     '<p><strong>実施済み '+Number(data.counts?.completed||0)+'件 × 8,000円 = '+Number(data.completed_total_jpy||0).toLocaleString('ja-JP')+'円</strong></p>'+
@@ -87,7 +88,14 @@ function render(){
     catch(err){document.getElementById('corporateSetupStatus').textContent=err.message;}
   });
   bindSlotForm();
-  document.getElementById('corporatePublish').addEventListener('click',async()=>{
+  document.getElementById('corporatePublicationReview')?.addEventListener('submit',async event=>{
+    event.preventDefault();
+    const button=event.target.querySelector('button');
+    button.disabled=true;
+    try{await api('corporatePublicationReview',{}, {privacy_confirmed:true});await refresh();}
+    catch(err){document.getElementById('corporatePublicationReviewStatus').textContent=err.message;button.disabled=false;}
+  });
+  document.getElementById('corporatePublish')?.addEventListener('click',async()=>{
     const publish=!campaign.published;
     if(!confirm(publish?'登録済みの担当講師と空き枠で、丹青社の予約受付を開始しますか？':'予約受付を停止しますか？'))return;
     try{await api('corporatePublish',{}, {published:publish});await refresh();}

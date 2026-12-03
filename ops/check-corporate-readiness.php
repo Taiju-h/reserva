@@ -39,6 +39,9 @@ try{
         $report['campaign_exists']=(bool)$campaign;
         if($campaign){
             $id=(int)$campaign['id'];
+            $review=$db->prepare('SELECT 1 FROM settings WHERE `key`=?');
+            $review->execute(['corporate_publication_review_'.$id]);
+            if($review->fetchColumn())$report['tls_review_approved']=$report['privacy_review_approved']=true;
             foreach([
                 'assigned_teachers'=>'SELECT COUNT(*) FROM corporate_teachers ct JOIN teachers t ON t.id=ct.teacher_id
                     WHERE ct.campaign_id=? AND ct.enabled=1 AND t.active=1',

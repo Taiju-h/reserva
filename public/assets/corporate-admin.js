@@ -33,6 +33,7 @@ function render(){
   const assigned=new Set((data.assigned||[]).map(Number));
   const active=data.teachers.filter(t=>Number(t.active));
   const assignedTeachers=active.filter(t=>assigned.has(Number(t.id)));
+  const publicationBlockers=data.publication_blockers||[];
   const slotChoices=assignedTeachers.map(t=>'<label class="corporate-teacher-check"><input type="checkbox" name="teacher_ids" value="'+Number(t.id)+'"><span>'+esc(t.name)+'</span></label>').join('');
   const firstDay=campaign.starts_on||'2026-12-20';
   const lastDay=campaign.ends_on||'2027-02-28';
@@ -42,8 +43,8 @@ function render(){
   host().innerHTML='<div class="actions hana-corporate-shortcuts"><a href="#corporateSlotsForm">予約枠を登録</a><a href="/admin?page=bookings&amp;view=tanseisha">丹青社の予約一覧</a></div>'+
     '<h3>案件設定</h3><p class="muted">専用URL：<a target="_blank" rel="noopener noreferrer" href="/tanseisha">/tanseisha</a>　期間：2026/12/20〜2027/2/28　休業：12/28〜1/3</p>'+
     '<form id="corporateSetupForm"><label>案件名<input name="name" maxlength="150" value="'+esc(campaign.name||'丹青社 セカンドキャリア相談')+'" required></label>'+
-    '<h3>参加する講師10名を選択</h3><p class="muted">既存の42名から選択します。10名が確定するまでは公開できません。</p>'+
-    '<div class="corporate-teachers">'+teachers+'</div><p id="corporateTeacherCount">選択 '+assigned.size+' / 10名</p><button type="submit">案件と担当講師を保存</button></form>'+
+    '<h3>参加する講師を選択</h3>'+
+    '<div class="corporate-teachers">'+teachers+'</div><p id="corporateTeacherCount">選択 '+assignedTeachers.length+'名（上限10名）</p><button type="submit">案件と担当講師を保存</button></form>'+
     '<p id="corporateSetupStatus" role="status"></p>'+
     '<h3>予約枠をまとめて登録</h3>'+
     '<form id="corporateSlotsForm">'+
@@ -59,7 +60,8 @@ function render(){
     '<h3>Zoom連携</h3><div id="corporateZoomStatus" role="status">設定確認中…</div>'+ 
     '<h3>公開状態</h3><p><strong>'+(campaign.published?'公開中':'非公開（準備中）')+'</strong></p>'+
     (campaign.name?'<p><a href="/tanseisha?preview=1" target="_blank" rel="noopener">予約画面を確認する</a></p>':'')+
-    '<button type="button" id="corporatePublish" class="secondary" '+(!campaign.name?'disabled':'')+'>'+(campaign.published?'予約受付を停止する':'10名と空き枠を確認して公開する')+'</button>'+
+    (publicationBlockers.length?'<ul id="corporatePublicationBlockers">'+publicationBlockers.map(reason=>'<li>'+esc(reason)+'</li>').join('')+'</ul>':'')+
+    '<button type="button" id="corporatePublish" class="secondary" '+(!campaign.name||publicationBlockers.length?'disabled':'')+'>'+(campaign.published?'予約受付を停止する':'予約受付を公開する')+'</button>'+
     '<h3>予約枠一覧（直近120件表示）</h3><div class="scroll"><table><thead><tr><th>日時</th><th>先生</th><th>状態</th><th>操作</th></tr></thead><tbody>'+slots+'</tbody></table></div>'+
     '<h3>実績・請求集計</h3><p>見積：30名 × 8,000円 = 240,000円（構築費別）</p>'+
     '<p><strong>実施済み '+Number(data.counts?.completed||0)+'件 × 8,000円 = '+Number(data.completed_total_jpy||0).toLocaleString('ja-JP')+'円</strong></p>'+
@@ -75,19 +77,19 @@ function render(){
   };
   const setup=document.getElementById('corporateSetupForm');
   const checkboxes=[...setup.querySelectorAll('input[type=checkbox]')];
-  checkboxes.forEach(c=>c.addEventListener('change',()=>{document.getElementById('corporateTeacherCount').textContent='選択 '+checkboxes.filter(x=>x.checked).length+' / 10名';}));
+  checkboxes.forEach(c=>c.addEventListener('change',()=>{document.getElementById('corporateTeacherCount').textContent='選択 '+checkboxes.filter(x=>x.checked).length+'名（上限10名）';}));
   setup.addEventListener('submit',async e=>{
     e.preventDefault();
     const ids=checkboxes.filter(x=>x.checked).map(x=>Number(x.value));
     if(ids.length>10){document.getElementById('corporateSetupStatus').textContent='最大10名です';return;}
     const payload={...Object.fromEntries(new FormData(setup)),teacher_ids:ids};
-    try{await api('corporateSetup',{},payload);await refresh();document.getElementById('corporateSetupStatus').textContent='保存しました。公開はまだされていません。';}
+    try{await api('corporateSetup',{},payload);await refresh();document.getElementById('corporateSetupStatus').textContent='案件と担当講師を保存しました。';}
     catch(err){document.getElementById('corporateSetupStatus').textContent=err.message;}
   });
   bindSlotForm();
   document.getElementById('corporatePublish').addEventListener('click',async()=>{
     const publish=!campaign.published;
-    if(!confirm(publish?'講師10名と予約枠を確認しましたか？ 企業利用者へ公開します。':'予約受付を停止しますか？'))return;
+    if(!confirm(publish?'登録済みの担当講師と空き枠で、丹青社の予約受付を開始しますか？':'予約受付を停止しますか？'))return;
     try{await api('corporatePublish',{}, {published:publish});await refresh();}
     catch(err){alert(err.message);}
   });

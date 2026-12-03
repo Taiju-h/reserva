@@ -13,6 +13,27 @@ function corporateCampaign(): array {
 function corporateAuthorized(array $campaign): bool {
     return $campaign && (int)$campaign['published']===1;
 }
+function corporatePublicationBlockers(array $campaign): array {
+    if(!$campaign)return ['案件と担当講師を登録してください'];
+    $blockers=[];
+    if(setting('CORPORATE_TLS_APPROVED')!=='yes')$blockers[]='サーバー設定でSSLの確認が完了していません';
+    if(setting('CORPORATE_PRIVACY_APPROVED')!=='yes')$blockers[]='個人情報の取り扱いの確認が完了していません';
+    if(corporateEmailVerificationRequired()&&!corporateEmailReady())$blockers[]='メール本人確認に必要な送信設定が未完了です';
+    $q=db()->prepare('SELECT EXISTS(SELECT 1 FROM corporate_teachers ct JOIN teachers t ON t.id=ct.teacher_id
+        WHERE ct.campaign_id=? AND ct.enabled=1 AND t.active=1)');
+    $q->execute([$campaign['id']]);
+    if(!(int)$q->fetchColumn()){
+        $blockers[]='有効な担当講師を1名以上登録してください';
+        return $blockers;
+    }
+    $q=db()->prepare('SELECT EXISTS(SELECT 1 FROM corporate_slots s
+        JOIN corporate_teachers ct ON ct.campaign_id=s.campaign_id AND ct.teacher_id=s.teacher_id
+        JOIN teachers t ON t.id=ct.teacher_id
+        WHERE s.campaign_id=? AND ct.enabled=1 AND t.active=1 AND s.booked_id IS NULL AND s.starts_at>NOW())');
+    $q->execute([$campaign['id']]);
+    if(!(int)$q->fetchColumn())$blockers[]='担当講師の今後の空き枠を登録してください';
+    return $blockers;
+}
 require_once __DIR__.'/corporate-policy.php';
 function corporateTimeAllowed(string $date,string $time): bool {
     return corporateAllowedStart($date,$time);
@@ -337,6 +358,7 @@ function corporateRoute(string $action,string $method): void {
            'name'=>$campaign['name'],'published'=>(bool)$campaign['published'],'unit_price'=>(int)$campaign['unit_price'],
            'starts_on'=>$campaign['starts_on'],'ends_on'=>$campaign['ends_on']]:null,
            'teachers'=>$teachers,'assigned'=>$assigned,'slots'=>$slots,'bookings'=>$bookings,
+           'publication_blockers'=>corporateAuthorized($campaign)?[]:corporatePublicationBlockers($campaign),
            'slot_times'=>$campaign?corporateSlotTimes($campaign['starts_on'],$campaign['ends_on']):[],
            'counts'=>$counts,'completed_total_jpy'=>($counts['completed']??0)*(int)$campaign['unit_price']]);
     }
@@ -369,7 +391,6 @@ function corporateRoute(string $action,string $method): void {
              $pdo->prepare('INSERT INTO corporate_teachers(campaign_id,teacher_id,enabled) VALUES(?,?,1)
                ON DUPLICATE KEY UPDATE enabled=1')->execute([$campaign['id'],$id]);
           }
-          // Never publish automatically. Master must explicitly review the ten teachers and their slots.
           $pdo->commit();jsonOut(['ok'=>true]);
         }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
     }
@@ -378,17 +399,8 @@ function corporateRoute(string $action,string $method): void {
         if(!$campaign)fail('先に案件と講師を登録してください');
         $publish=!empty($v['published'])?1:0;
         if($publish){
-          // Personal data intake must not be enabled before TLS and privacy review.
-          if(setting('CORPORATE_TLS_APPROVED')!=='yes')
-              fail('公開できません。SSL警告を解消してからサーバー設定でCORPORATE_TLS_APPROVED=yesを設定してください',409);
-          if(setting('CORPORATE_PRIVACY_APPROVED')!=='yes')
-              fail('公開できません。個人情報の利用目的・保存期間・アクセス権限を確認し、CORPORATE_PRIVACY_APPROVED=yesを設定してください',409);
-          if(corporateEmailVerificationRequired()&&!corporateEmailReady())
-              fail('公開できません。メール本人確認に必要な送信設定が未完了です',409);
-          $q=db()->prepare('SELECT COUNT(*) FROM corporate_teachers WHERE campaign_id=? AND enabled=1');
-          $q->execute([$campaign['id']]);if((int)$q->fetchColumn()!==10)fail('講師10名を登録してから公開してください');
-          $q=db()->prepare('SELECT COUNT(*) FROM corporate_slots WHERE campaign_id=?');
-          $q->execute([$campaign['id']]);if(!$q->fetchColumn())fail('予約枠を登録してから公開してください');
+          $blockers=corporatePublicationBlockers($campaign);
+          if($blockers)fail(implode('。',$blockers),409);
         }
         db()->prepare('UPDATE corporate_campaigns SET published=? WHERE id=?')->execute([$publish,$campaign['id']]);
         jsonOut(['ok'=>true]);

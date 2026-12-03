@@ -489,7 +489,7 @@ if(rtrim((string)parse_url($_SERVER['REQUEST_URI']??'/',PHP_URL_PATH),'/')==='/a
 </section>
 <section class="panel admin-pane" data-admin-section="corporate">
 <h2>丹青社・企業向け相談</h2>
-<p class="muted">会社負担・決済なしの専用案件です。講師10名の選択、講師別の空き枠、実施件数の請求集計を管理します。一般向けの有料予約とは別です。</p>
+<p class="muted">会社負担・決済なしの専用案件です。担当講師、講師別の空き枠、実施件数の請求集計を管理します。</p>
 <div id="corporateAdminRoot">読み込み中…</div>
 <div id="instructorAdminRoot"></div>
 <div id="corporateRosterAdmin"></div>
@@ -548,7 +548,7 @@ if(rtrim((string)parse_url($_SERVER['REQUEST_URI']??'/',PHP_URL_PATH),'/')==='/a
 </section></div></div></div></main>
 <footer>Hanamaru Reservation Platform</footer>
 <script src="/assets/operations.js?v=20261123-explain2" defer></script>
-<script src="/assets/corporate-admin.js?v=20261201-preview" defer></script>
+<script src="/assets/corporate-admin.js?v=20261203-publication" defer></script>
 <script src="/assets/instructor-admin.js?v=20261126-1" defer></script>
 <script src="/assets/corporate-roster-admin.js?v=20261126-1" defer></script>
 <script src="/assets/scheduling-admin.js?v=20261123-schedule2" defer></script>

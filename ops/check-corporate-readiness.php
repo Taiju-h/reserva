@@ -40,9 +40,15 @@ try{
         if($campaign){
             $id=(int)$campaign['id'];
             foreach([
-                'assigned_teachers'=>'SELECT COUNT(*) FROM corporate_teachers WHERE campaign_id=? AND enabled=1',
+                'assigned_teachers'=>'SELECT COUNT(*) FROM corporate_teachers ct JOIN teachers t ON t.id=ct.teacher_id
+                    WHERE ct.campaign_id=? AND ct.enabled=1 AND t.active=1',
                 'slots_total'=>'SELECT COUNT(*) FROM corporate_slots WHERE campaign_id=?',
                 'slots_open'=>'SELECT COUNT(*) FROM corporate_slots WHERE campaign_id=? AND booked_id IS NULL',
+                'future_slots_open'=>'SELECT COUNT(*) FROM corporate_slots s
+                    JOIN corporate_teachers ct ON ct.campaign_id=s.campaign_id AND ct.teacher_id=s.teacher_id
+                    JOIN teachers t ON t.id=ct.teacher_id
+                    WHERE s.campaign_id=? AND ct.enabled=1 AND t.active=1 AND s.booked_id IS NULL
+                    AND s.starts_at>CONVERT_TZ(UTC_TIMESTAMP(),\'+00:00\',\'+09:00\')',
                 'bookings_confirmed'=>'SELECT COUNT(*) FROM corporate_bookings WHERE campaign_id=? AND status="confirmed"',
                 'bookings_completed'=>'SELECT COUNT(*) FROM corporate_bookings WHERE campaign_id=? AND status="completed"',
                 'invitees_active'=>'SELECT COUNT(*) FROM corporate_invitees WHERE campaign_id=? AND active=1',
@@ -69,8 +75,8 @@ try{
     $report['can_start_technical_trial']=empty($report['schema_missing']) &&
         !empty($report['campaign_exists']);
     $report['ready_for_public_open']=empty($report['schema_missing']) &&
-        !empty($report['campaign_exists']) && ($report['assigned_teachers']??0)===10 &&
-        ($report['slots_total']??0)>0 && $report['tls_review_approved'] &&
+        !empty($report['campaign_exists']) && ($report['assigned_teachers']??0)>0 &&
+        ($report['future_slots_open']??0)>0 && $report['tls_review_approved'] &&
         $report['privacy_review_approved'] &&
         ($report['email_verification_mode']!=='required'||$report['mail_delivery_configured']);
     echo json_encode($report,JSON_UNESCAPED_UNICODE|JSON_PRETTY_PRINT|JSON_UNESCAPED_SLASHES)."\n";

@@ -55,7 +55,8 @@ function bookingUnlock(PDO $pdo): void {
 }
 function prefs(): array {
     $prefs=db()->query('SELECT `key`,`value` FROM settings')->fetchAll(PDO::FETCH_KEY_PAIR);
-    $prefs=array_filter($prefs,static fn($key)=>!str_starts_with((string)$key,'corporate_publication_review_'),ARRAY_FILTER_USE_KEY);
+    $prefs=array_filter($prefs,static fn($key)=>!str_starts_with((string)$key,'corporate_publication_review_')&&
+        !str_starts_with((string)$key,'corporate_calendar_'),ARRAY_FILTER_USE_KEY);
     if(in_array($prefs['site_name']??'',['','はなキャリ','はなきゃり'],true))$prefs['site_name']='ハナマルキャリア';
     return $prefs;
 }
@@ -138,6 +139,7 @@ require_once $root.'/app/favicons.php';
 require_once $root.'/app/corporate-bookings.php';
 require_once $root.'/app/booking-admin.php';
 require_once $root.'/app/corporate-email.php';
+require_once $root.'/app/google-calendar.php';
 require_once $root.'/app/zoom.php';
 require_once $root.'/app/instructor-portal.php';
 $action=(string)($_GET['action']??'');
@@ -151,6 +153,7 @@ try {
     bookingAdminRoute($action,$method);
     zoomAdminRoute($action,$method);
     corporateEmailRoute($action,$method);
+    googleCalendarRoute($action,$method);
     instructorRoute($action,$method);
     if($action==='media' && $method==='GET') mediaServe();
     if($action==='mediaUpload' && $method==='POST') mediaUpload();
@@ -549,7 +552,8 @@ if(rtrim((string)parse_url($_SERVER['REQUEST_URI']??'/',PHP_URL_PATH),'/')==='/a
 </section></div></div></div></main>
 <footer>Hanamaru Reservation Platform</footer>
 <script src="/assets/operations.js?v=20261123-explain2" defer></script>
-<script src="/assets/corporate-admin.js?v=20261203-launch-review" defer></script>
+<script src="/assets/corporate-admin.js?v=20261203-calendar" defer></script>
+<script src="/assets/corporate-calendar.js?v=20261203" defer></script>
 <script src="/assets/instructor-admin.js?v=20261126-1" defer></script>
 <script src="/assets/corporate-roster-admin.js?v=20261126-1" defer></script>
 <script src="/assets/scheduling-admin.js?v=20261123-schedule2" defer></script>

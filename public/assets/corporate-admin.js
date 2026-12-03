@@ -57,7 +57,8 @@ function render(){
     '<fieldset id="corporateCustomHours" hidden><legend>登録する開始時刻</legend><div class="corporate-hours">'+[8,9,10,11,12,13,14,15,16,17,18,19].map(h=>'<label><input type="checkbox" name="hours" value="'+h+'"> '+String(h).padStart(2,'0')+':00</label>').join('')+'</div></fieldset>'+
     '<p id="corporateSlotEstimate" class="hana-slot-estimate" role="status"></p>'+
     '<button type="submit" disabled>予約枠を登録</button></form><p id="corporateSlotsStatus" role="status"></p>'+
-    '<h3>Zoom連携</h3><div id="corporateZoomStatus" role="status">設定確認中…</div>'+ 
+    '<h3>Zoom連携</h3><div id="corporateZoomStatus" role="status">設定確認中…</div>'+
+    (data.can_manage_publication?'<h3>Googleカレンダー</h3><div id="corporateCalendarSettings">設定を読み込み中…</div>':'')+
     '<h3>公開状態</h3><p><strong>'+(campaign.published?'公開中':'非公開（準備中）')+'</strong></p>'+
     (campaign.name?'<p><a href="/tanseisha?preview=1" target="_blank" rel="noopener">予約画面を確認する</a></p>':'')+
     (publicationBlockers.length?'<ul id="corporatePublicationBlockers">'+publicationBlockers.map(reason=>'<li>'+esc(reason)+'</li>').join('')+'</ul>':'')+
@@ -71,6 +72,7 @@ function render(){
     '<button type="button" id="corporateInvoiceDownload">実施済み件数CSVを出力</button></div>'+
     '<p><a href="/admin?page=bookings&amp;view=tanseisha">丹青社の予約一覧を開く</a></p>';
   showZoomStatus();
+  window.refreshCorporateCalendar?.();
   document.getElementById('corporateInvoiceDownload').onclick=()=>{
     const month=document.getElementById('corporateInvoiceMonth').value;
     const url='/?action=corporateInvoiceCsv'+(month?'&month='+encodeURIComponent(month):'');

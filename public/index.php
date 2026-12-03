@@ -127,6 +127,7 @@ function availability(int $menuId,string $date): array {
     return $out;
 }
 require_once $root.'/app/admin-users.php';
+require_once $root.'/app/admin-invitations.php';
 require_once $root.'/app/scheduling.php';
 require_once $root.'/app/teacher-profiles.php';
 require_once $root.'/app/teacher-source-sync.php';
@@ -252,6 +253,7 @@ try {
         finally {bookingUnlock($pdo);}
     }
     adminUsersRoute($action,$method);
+    adminInvitationsRoute($action,$method);
     if($action==='adminData' && $method==='GET'){
         requireAdmin();
         $bookings=($_GET['settings_only']??'')==='1'?[]:generalBookingRows();
@@ -365,6 +367,10 @@ try {
 }catch(Throwable $e){error_log('[reserva] '.$e->getMessage());fail('処理に失敗しました。管理者にお問い合わせください',500);}
 if(in_array(parse_url($_SERVER['REQUEST_URI']??'/',PHP_URL_PATH),['/instructor','/instructor/'],true)){
     require $root.'/public/instructor.php';
+    exit;
+}
+if(rtrim((string)parse_url($_SERVER['REQUEST_URI']??'/',PHP_URL_PATH),'/')==='/admin/invite'){
+    require $root.'/app/admin-invitation-page.php';
     exit;
 }
 if(rtrim((string)parse_url($_SERVER['REQUEST_URI']??'/',PHP_URL_PATH),'/')==='/admin'){
@@ -519,14 +525,26 @@ if(rtrim((string)parse_url($_SERVER['REQUEST_URI']??'/',PHP_URL_PATH),'/')==='/a
 </div></section>
 <section class="panel admin-pane" data-admin-section="users" id="adminUsersPane" hidden>
 <h2>管理者アカウント</h2>
-<p class="muted">マスターのみ追加・停止・パスワード再設定ができます。マスターのパスワードは従来の環境設定で管理します。</p>
+<h3>メールで招待</h3>
+<p class="muted">受け取った方が表示名・ログインID・パスワードを設定します。招待リンクの有効期限は48時間です。</p>
+<form id="adminInviteForm" method="post">
+<label for="adminInviteEmail">招待する方のメールアドレス</label>
+<input id="adminInviteEmail" name="email" type="email" maxlength="254" required>
+<button type="submit">招待メールを送る</button>
+</form>
+<p id="adminInviteStatus" role="status"></p>
+<a id="adminInviteDraft" hidden>メールアプリを開く</a>
+<div class="scroll" id="adminInvitationsTable"></div>
+<h3>登録済みの管理者</h3>
 <div id="adminUsersTable"></div>
-<h3>管理者を追加</h3>
+<details>
+<summary>管理者を直接登録</summary>
 <form id="adminUserCreateForm">
 <div class="row"><div><label>ログインID（半角英数字など3～50文字）</label><input name="login_id" minlength="3" maxlength="50" pattern="[A-Za-z0-9_.-]+" autocomplete="off" required></div><div><label>表示名</label><input name="display_name" maxlength="80" required></div></div>
 <label>初期パスワード（12文字以上）</label><input name="password" type="password" minlength="12" maxlength="200" autocomplete="new-password" required>
 <button type="submit">管理者を登録</button><p id="adminUserError"></p>
 </form>
+</details>
 </section></div></div></div></main>
 <footer>Hanamaru Reservation Platform</footer>
 <script src="/assets/operations.js?v=20261123-explain2" defer></script>
@@ -535,6 +553,7 @@ if(rtrim((string)parse_url($_SERVER['REQUEST_URI']??'/',PHP_URL_PATH),'/')==='/a
 <script src="/assets/corporate-roster-admin.js?v=20261126-1" defer></script>
 <script src="/assets/scheduling-admin.js?v=20261123-schedule2" defer></script>
 <script src="/assets/teachers-admin.js?v=20261123-sync2" defer></script>
+<script src="/assets/admin-invitations.js?v=20261203" defer></script>
 <script src="/assets/favicon-admin.js?v=20261123-1" defer></script>
 <script src="/assets/teacher-profiles-admin.js?v=20261123-profile3" defer></script>
 <script src="/assets/site-extras.js" defer></script>
@@ -686,6 +705,7 @@ if(window.refreshSiteExtras)await window.refreshSiteExtras();
 }
 $('refresh').onclick=()=>dashboard().catch(e=>alert(e.message));
 async function refreshAdminUsers(){
+    await window.refreshAdminInvitations?.().catch(e=>error('adminInviteStatus',e));
     const data=await api('adminUsers');
     $('adminUsersTable').innerHTML='<div class="scroll"><table><thead><tr><th>ID</th><th>表示名</th><th>状態</th><th>最終ログイン</th><th>操作</th></tr></thead><tbody>'+
     data.users.map(u=>'<tr><td>'+esc(u.login_id)+'</td><td>'+esc(u.display_name)+'</td><td>'+(Number(u.active)?'有効':'停止')+'</td><td>'+esc(u.last_login_at||'未ログイン')+'</td><td><button type="button" class="secondary" data-user-id="'+Number(u.id)+'" data-user-action="'+(Number(u.active)?'disable':'enable')+'">'+(Number(u.active)?'停止':'有効化')+'</button> <button type="button" class="secondary" data-user-id="'+Number(u.id)+'" data-user-action="reset_password">パスワード変更</button></td></tr>').join('')+'</tbody></table></div>';

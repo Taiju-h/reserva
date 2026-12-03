@@ -20,11 +20,13 @@ function corporateEmailVerified(array $campaign,string $email): bool {
        (string)($_SESSION['corporate_email_verified']??'')===$email &&
        (int)($_SESSION['corporate_email_verified_until']??0)>=time());
 }
-function corporateEmailDeliver(string $address,string $subject,string $message): bool {
+function corporateEmailDeliver(string $address,string $subject,string $message,bool $track=true): bool {
     if(!corporateEmailReady())return false;
     $domain=setting('CORPORATE_MAILGUN_DOMAIN');
     if(!preg_match('/^[a-z0-9.-]{3,253}$/iD',$domain))return false;
     $region=setting('CORPORATE_MAILGUN_REGION','us')==='eu'?'api.eu.mailgun.net':'api.mailgun.net';
+    $fields=['from'=>setting('CORPORATE_MAIL_FROM'),'to'=>$address,'subject'=>$subject,'text'=>$message];
+    if(!$track)$fields['o:tracking']='no';
     $ch=curl_init('https://'.$region.'/v3/'.$domain.'/messages');
     curl_setopt_array($ch,[
         CURLOPT_POST=>true,
@@ -32,12 +34,7 @@ function corporateEmailDeliver(string $address,string $subject,string $message):
         CURLOPT_CONNECTTIMEOUT=>5,
         CURLOPT_TIMEOUT=>12,
         CURLOPT_USERPWD=>'api:'.setting('CORPORATE_MAILGUN_API_KEY'),
-        CURLOPT_POSTFIELDS=>http_build_query([
-            'from'=>setting('CORPORATE_MAIL_FROM'),
-            'to'=>$address,
-            'subject'=>$subject,
-            'text'=>$message
-        ]),
+        CURLOPT_POSTFIELDS=>http_build_query($fields),
     ]);
     curl_exec($ch);
     $status=(int)curl_getinfo($ch,CURLINFO_HTTP_CODE);

@@ -19,6 +19,18 @@ function activeAdminSession(): bool {
     $row=$q->fetch(PDO::FETCH_ASSOC);
     return $row && (int)$row['active']===1 && (int)$row['session_version']===(int)($_SESSION['admin_session_version']??-1);
 }
+function adminUserDetails(array $data): array {
+    $login=is_string($data['login_id']??null)?trim($data['login_id']):'';
+    $name=is_string($data['display_name']??null)?trim($data['display_name']):'';
+    if(!preg_match('/^[A-Za-z0-9_.-]{3,50}$/D',$login)||strtolower($login)==='master')fail('IDは英数字・ハイフン・アンダーバー・ピリオドで3～50文字にしてください');
+    if($name===''||mb_strlen($name)>80)fail('表示名は1～80文字にしてください');
+    return [$login,$name];
+}
+function adminUserInsert(PDO $pdo,string $login,string $name,string $passwordHash): int {
+    $q=$pdo->prepare('INSERT INTO admin_users(login_id,display_name,password_hash,active) VALUES(?,?,?,1)');
+    $q->execute([$login,$name,$passwordHash]);
+    return (int)$pdo->lastInsertId();
+}
 function adminUsersRoute(string $action,string $method): void {
     if($action==='adminUsers' && $method==='GET'){
         requireMasterAdmin();
@@ -27,16 +39,12 @@ function adminUsersRoute(string $action,string $method): void {
     }
     if($action==='adminUserCreate' && $method==='POST'){
         requireMasterAdmin();checkCsrf();$v=body();
-        $login=trim((string)($v['login_id']??''));
-        $name=trim((string)($v['display_name']??''));
+        [$login,$name]=adminUserDetails($v);
         $password=(string)($v['password']??'');
-        if(!preg_match('/^[A-Za-z0-9_.-]{3,50}$/D',$login)||strtolower($login)==='master')fail('IDは英数字・ハイフン・アンダーバー・ピリオドで3～50文字にしてください');
-        if($name===''||mb_strlen($name)>80)fail('表示名は1～80文字にしてください');
         if(strlen($password)<12||strlen($password)>200)fail('パスワードは12～200文字にしてください');
         $hash=password_hash($password,PASSWORD_DEFAULT);
         try{
-            $q=db()->prepare('INSERT INTO admin_users(login_id,display_name,password_hash,active) VALUES(?,?,?,1)');
-            $q->execute([$login,$name,$hash]);
+            adminUserInsert(db(),$login,$name,$hash);
         }catch(PDOException $e){
             if(($e->errorInfo[1]??0)===1062)fail('そのログインIDは既に登録されています',409);
             throw $e;

@@ -6,8 +6,8 @@ function corporateCampaign(): array {
     $q=db()->prepare("SELECT * FROM corporate_campaigns WHERE code='tanseisha' LIMIT 1");
     $q->execute();
     $campaign=$q->fetch(PDO::FETCH_ASSOC)?:[];
-    if(in_array($campaign['name']??'',['丹青社 60歳以降のセカンドキャリア相談','丹青社 60代からのセカンドキャリア相談'],true))
-        $campaign['name']='丹青社 セカンドキャリア相談';
+    if(in_array($campaign['name']??'',['丹青社 セカンドキャリア相談','丹青社 60歳以降のセカンドキャリア相談','丹青社 60代からのセカンドキャリア相談'],true))
+        $campaign['name']='丹青社 キャリア相談';
     return $campaign;
 }
 function corporateAuthorized(array $campaign): bool {
@@ -374,7 +374,7 @@ function corporateRoute(string $action,string $method): void {
     }
     if($action==='corporateSetup' && $method==='POST'){
         requireMasterAdmin();checkCsrf();$v=body();
-        $name=trim((string)($v['name']??'丹青社 セカンドキャリア相談'));
+        $name=trim((string)($v['name']??'丹青社 キャリア相談'));
         if(mb_strlen($name)<2||mb_strlen($name)>150)fail('案件名を確認してください');
         $ids=$v['teacher_ids']??[];
         if(!is_array($ids)||count($ids)>10||count($ids)!==count(array_unique($ids)))fail('講師は最大10名選択してください');

@@ -387,7 +387,7 @@ if(rtrim((string)parse_url($_SERVER['REQUEST_URI']??'/',PHP_URL_PATH),'/')==='/a
 </style></head><body>
 <header><strong id="brand">ハナマルキャリア <span class="flower-mark">✿</span></strong><span class="header-subtitle">お仕事相談予約受付</span><nav><a href="/">予約</a><a href="#contact">お問い合わせ</a><a href="/admin">ログイン</a></nav></header>
 <main id="publicView"><div class="hero" id="siteHero"><p class="eyebrow">HANAMARU CAREER</p><h1 id="siteTitle">ハナマルキャリア</h1><p>ハナマルキャリアお仕事相談予約受付</p></div><section class="corporate-entry-banner" aria-labelledby="corporateEntryHeading">
-  <div><strong id="corporateEntryHeading">丹青社専用・セカンドキャリア相談</strong>
+  <div><strong id="corporateEntryHeading">丹青社専用・キャリア相談</strong>
   <p>会社からご案内された方はこちらから。先生を選んで、空いている時間を予約できます。利用者の決済は不要です。</p></div>
   <a class="corporate-entry-link" href="/tanseisha">丹青社専用の予約へ</a>
 </section><div class="reserva-public-grid"><div class="business-info"><div><strong>所在地</strong><p>東京都渋谷区渋谷2-10-16 池川ビル4階</p></div><div><strong>営業時間</strong><p>月曜〜日曜　07:00〜22:00</p></div></div>
@@ -552,7 +552,7 @@ if(rtrim((string)parse_url($_SERVER['REQUEST_URI']??'/',PHP_URL_PATH),'/')==='/a
 </section></div></div></div></main>
 <footer>Hanamaru Reservation Platform</footer>
 <script src="/assets/operations.js?v=20261123-explain2" defer></script>
-<script src="/assets/corporate-admin.js?v=20261203-calendar" defer></script>
+<script src="/assets/corporate-admin.js?v=20261204-career" defer></script>
 <script src="/assets/corporate-calendar.js?v=20261203" defer></script>
 <script src="/assets/instructor-admin.js?v=20261126-1" defer></script>
 <script src="/assets/corporate-roster-admin.js?v=20261126-1" defer></script>
@@ -562,7 +562,7 @@ if(rtrim((string)parse_url($_SERVER['REQUEST_URI']??'/',PHP_URL_PATH),'/')==='/a
 <script src="/assets/favicon-admin.js?v=20261123-1" defer></script>
 <script src="/assets/teacher-profiles-admin.js?v=20261123-profile3" defer></script>
 <script src="/assets/site-extras.js" defer></script>
-<script src="/assets/booking-admin.js?v=20261201-2"></script>
+<script src="/assets/booking-admin.js?v=20261204-career"></script>
 <script>
 'use strict';
 let cfg={},pickedMenu=null,pickedTime='',csrfToken='';

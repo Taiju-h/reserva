@@ -62,7 +62,7 @@ function renderRow(booking){
   const end=booking.ends_at.slice(11,16);
   const endDate=booking.ends_at.slice(0,10);
   const time=start+(end?'〜'+(endDate===date?'':formatDay(endDate)+' ')+end:'');
-  const title=isCorporate?'セカンドキャリア相談':booking.menu_name;
+  const title=isCorporate?'キャリア相談':booking.menu_name;
   const email=booking.customer_email||booking.email;
   const phone=booking.customer_phone||booking.phone;
   const contact=[email,phone].filter(Boolean).map(x=>'<span>'+esc(x)+'</span>').join('');

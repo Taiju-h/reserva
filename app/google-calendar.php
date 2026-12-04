@@ -99,7 +99,7 @@ function googleCalendarEvent(array $booking): array {
     $cancelled=$booking['desired_state']==='cancelled';
     $timezone=new DateTimeZone('Asia/Tokyo');
     return [
-        'summary'=>($cancelled?'【取消】':'').'丹青社 セカンドキャリア相談｜'.$booking['teacher_name'].'先生 #'.$booking['id'],
+        'summary'=>($cancelled?'【取消】':'').'丹青社 キャリア相談｜'.$booking['teacher_name'].'先生 #'.$booking['id'],
         'description'=>"担当：{$booking['teacher_name']}\n予約番号：{$booking['id']}",
         'start'=>['dateTime'=>(new DateTimeImmutable($booking['starts_at'],$timezone))->format(DATE_RFC3339),'timeZone'=>$timezone->getName()],
         'end'=>['dateTime'=>(new DateTimeImmutable($booking['ends_at'],$timezone))->format(DATE_RFC3339),'timeZone'=>$timezone->getName()],

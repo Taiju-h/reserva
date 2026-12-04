@@ -151,8 +151,8 @@ rows.addEventListener('click',async event=>{
         id:Number(bookingId),status:bookingAction
       });
       if(isCorporate&&bookingAction==='cancelled'){
-        actionStatus.textContent=result.cancellation_email_sent===true?'予約を取り消し、利用者へメールを送信しました。':
-          result.cancellation_email_sent===false?'予約を取り消しました。メールを送信できなかったため、利用者へ個別にご連絡ください。':'予約は取消済みです。';
+        actionStatus.textContent=!result.cancellation_email_queued?'予約は取消済みです。':
+          result.notification_email_ready?'予約を取り消しました。通知メールは順次送信します。':'予約を取り消しました。通知メールの送信設定が必要です。';
       }
     }
     await refresh();

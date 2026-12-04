@@ -9,9 +9,29 @@ function corporateEmailVerificationRequired(): bool {
     return setting('CORPORATE_EMAIL_VERIFICATION','off')==='required';
 }
 function corporateEmailReady(): bool {
-    return setting('CORPORATE_MAILGUN_API_KEY')!=='' &&
-      setting('CORPORATE_MAILGUN_DOMAIN')!=='' &&
-      filter_var(setting('CORPORATE_MAIL_FROM'),FILTER_VALIDATE_EMAIL)!==false;
+    return corporateEmailConfig()!==null;
+}
+function corporateEmailEnvironmentConfig(): array {
+    return ['key'=>setting('CORPORATE_MAILGUN_API_KEY'),'domain'=>setting('CORPORATE_MAILGUN_DOMAIN'),
+        'from'=>setting('CORPORATE_MAIL_FROM'),'region'=>setting('CORPORATE_MAILGUN_REGION','us')];
+}
+function corporateEmailConfigValid(array $config): bool {
+    return is_string($config['key']??null)&&preg_match('/^[\x21-\x7e]{1,250}$/D',$config['key'])===1&&
+        is_string($config['domain']??null)&&preg_match('/^[a-z0-9.-]{3,253}$/iD',$config['domain'])===1&&
+        is_string($config['from']??null)&&filter_var($config['from'],FILTER_VALIDATE_EMAIL)!==false&&
+        in_array($config['region']??null,['us','eu'],true);
+}
+function corporateEmailConfigPath(): string {
+    return dirname(__DIR__).'/storage/corporate-mail.json';
+}
+function corporateEmailConfig(): ?array {
+    $environment=corporateEmailEnvironmentConfig();
+    if(corporateEmailConfigValid($environment))return $environment;
+    $path=corporateEmailConfigPath();
+    if(!is_readable($path))return null;
+    $json=file_get_contents($path,false,null,0,3000);
+    $local=is_string($json)?json_decode($json,true):null;
+    return is_array($local)&&corporateEmailConfigValid($local)?$local:null;
 }
 function corporateEmailVerified(array $campaign,string $email): bool {
     return !corporateEmailVerificationRequired() ||
@@ -21,11 +41,11 @@ function corporateEmailVerified(array $campaign,string $email): bool {
        (int)($_SESSION['corporate_email_verified_until']??0)>=time());
 }
 function corporateEmailDeliver(string $address,string $subject,string $message,bool $track=true): bool {
-    if(!corporateEmailReady())return false;
-    $domain=setting('CORPORATE_MAILGUN_DOMAIN');
-    if(!preg_match('/^[a-z0-9.-]{3,253}$/iD',$domain))return false;
-    $region=setting('CORPORATE_MAILGUN_REGION','us')==='eu'?'api.eu.mailgun.net':'api.mailgun.net';
-    $fields=['from'=>setting('CORPORATE_MAIL_FROM'),'to'=>$address,'subject'=>$subject,'text'=>$message];
+    $config=corporateEmailConfig();
+    if(!$config)return false;
+    $domain=$config['domain'];
+    $region=$config['region']==='eu'?'api.eu.mailgun.net':'api.mailgun.net';
+    $fields=['from'=>$config['from'],'to'=>$address,'subject'=>$subject,'text'=>$message];
     if(!$track)$fields['o:tracking']='no';
     $ch=curl_init('https://'.$region.'/v3/'.$domain.'/messages');
     curl_setopt_array($ch,[
@@ -33,38 +53,19 @@ function corporateEmailDeliver(string $address,string $subject,string $message,b
         CURLOPT_RETURNTRANSFER=>true,
         CURLOPT_CONNECTTIMEOUT=>5,
         CURLOPT_TIMEOUT=>12,
-        CURLOPT_USERPWD=>'api:'.setting('CORPORATE_MAILGUN_API_KEY'),
+        CURLOPT_USERPWD=>'api:'.$config['key'],
         CURLOPT_POSTFIELDS=>http_build_query($fields),
     ]);
-    curl_exec($ch);
+    $response=curl_exec($ch);
     $status=(int)curl_getinfo($ch,CURLINFO_HTTP_CODE);
     curl_close($ch);
-    return $status>=200&&$status<300;
+    return $response!==false&&$status>=200&&$status<300;
 }
 function corporateEmailSend(string $address,string $code): bool {
     return corporateEmailDeliver(
         $address,'【ハナマルキャリア】メールアドレス確認コード',
         "丹青社向けキャリア相談の確認コード：{$code}\n\n有効期限：10分\n\nお心当たりがない場合は、このメールを破棄してください。\n"
     );
-}
-function corporateEmailBookingConfirmation(string $address,string $name,string $teacher,
-    string $date,string $time,int $bookingId): bool {
-    $officeUrl=rtrim(setting('APP_URL','https://hanamaru.uzero.style'),'/').CORPORATE_OFFICE_CONTACT_PATH;
-    $text="{$name} 様\n\n丹青社 キャリア相談のご予約を受け付けました。\n\n".
-        "予約番号：{$bookingId}\n担当講師：{$teacher}\n".
-        "相談日：{$date}\n開始時刻：{$time}\n相談時間：50分\n利用者のお支払い：ありません\n\n".
-        CORPORATE_CHANGE_NOTICE."\n事務局へのお問い合わせ：{$officeUrl}\n\n".
-        CORPORATE_REPEAT_NOTICE."\n\n".
-        "※このメールは予約受付に伴い送信されています。\n";
-    return corporateEmailDeliver($address,'【ハナマルキャリア】丹青社 キャリア相談の予約確認',$text);
-}
-function corporateEmailBookingCancelled(string $address,string $name,string $teacher,string $startsAt,int $bookingId): bool {
-    $when=substr($startsAt,0,16);
-    $officeUrl=rtrim(setting('APP_URL','https://hanamaru.uzero.style'),'/').CORPORATE_OFFICE_CONTACT_PATH;
-    $text="{$name} 様\n\n丹青社 キャリア相談のご予約を取り消しました。\n\n".
-        "予約番号：{$bookingId}\n担当講師：{$teacher}\n相談日時：{$when}\n\n".
-        "事務局へのお問い合わせ：{$officeUrl}\n";
-    return corporateEmailDeliver($address,'【ハナマルキャリア】丹青社 キャリア相談のキャンセル確認',$text);
 }
 function corporateEmailRoute(string $action,string $method): void {
     if($action==='corporateEmailPolicy' && $method==='GET'){

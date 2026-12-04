@@ -4,6 +4,9 @@ declare(strict_types=1);
 if(PHP_SAPI!=='cli')exit(1);
 $root=dirname(__DIR__);
 require $root.'/app/google-calendar.php';
+require $root.'/app/corporate-policy.php';
+require $root.'/app/corporate-email.php';
+require $root.'/app/corporate-booking-mail.php';
 
 function setting(string $key,string $fallback=''): string {
     global $environment;
@@ -57,7 +60,8 @@ do{
                 PDO::ATTR_EMULATE_PREPARES=>false,PDO::ATTR_TIMEOUT=>5,
             ]);
         $pdo->exec("SET time_zone='+09:00'");
-        syncCorporateCalendar($pdo);
+        try{sendQueuedCorporateBookingMail($pdo);}
+        finally{syncCorporateCalendar($pdo);}
         $pdo=null;
     }catch(Throwable $e){
         error_log('[corporate-calendar] Sync worker could not complete a cycle ('.get_class($e).')');

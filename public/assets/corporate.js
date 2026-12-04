@@ -136,7 +136,7 @@ $('confirmBooking').addEventListener('click',async()=>{
       ...state.user,teacher_id:Number(state.teacher.id),slot_id:Number(state.slot.id)
     });
     $('confirmation').textContent='予約番号 '+d.booking_id+' / '+state.teacher.name+'先生 / '+d.date+' '+d.time+
-      '開始（相談50分）。'+(d.confirmation_email_sent?'確認メールを送信しました。':'確認メールを送信できませんでした。予約番号をお控えください。');
+      '開始（相談50分）。'+(d.confirmation_email_queued?'確認メールを順次お送りします。':'予約番号をお控えください。');
     show('complete');
   }catch(e){
     $('bookingMessage').textContent=e.message;

@@ -60,7 +60,7 @@ function render(){
     '<h3>Zoom連携</h3><div id="corporateZoomStatus" role="status">設定確認中…</div>'+
     (data.can_manage_publication?'<h3>Googleカレンダー</h3><div id="corporateCalendarSettings">設定を読み込み中…</div>':'')+
     '<h3>公開状態</h3><p><strong>'+(campaign.published?(data.intake_started?'受付中':'受付開始予定 '+esc(data.intake_opens_on)):'非公開（準備中）')+'</strong></p>'+
-    '<p>予約・取消メール：'+(data.notification_email_ready?'送信設定あり':'送信設定が必要です')+'</p>'+
+    (data.can_manage_publication?'<h3>予約・キャンセルの通知メール</h3><div id="corporateBookingMailSettings">設定を読み込み中…</div>':'')+
     (campaign.name?'<p><a href="/tanseisha?preview=1" target="_blank" rel="noopener">予約画面を確認する</a></p>':'')+
     (publicationBlockers.length?'<ul id="corporatePublicationBlockers">'+publicationBlockers.map(reason=>'<li>'+esc(reason)+'</li>').join('')+'</ul>':'')+
     (data.can_manage_publication&&data.publication_review_required?'<form id="corporatePublicationReview"><label><input type="checkbox" required> 個人情報の利用目的・保存・アクセス権を確認しました</label><button type="submit" class="secondary">確認を記録する</button></form><p id="corporatePublicationReviewStatus" role="status"></p>':'')+
@@ -74,6 +74,7 @@ function render(){
     '<p><a href="/admin?page=bookings&amp;view=tanseisha">丹青社の予約一覧を開く</a></p>';
   showZoomStatus();
   window.refreshCorporateCalendar?.();
+  window.refreshCorporateBookingMail?.();
   document.getElementById('corporateInvoiceDownload').onclick=()=>{
     const month=document.getElementById('corporateInvoiceMonth').value;
     const url='/?action=corporateInvoiceCsv'+(month?'&month='+encodeURIComponent(month):'');

@@ -256,7 +256,8 @@ function corporateRoute(string $action,string $method): void {
            fail('先にお客様情報を登録してください',401);
         $slotId=(int)($v['slot_id']??0);$teacher=(int)($v['teacher_id']??0);
         bookingTeacherAssignments();
-        $pdo=db();$menuTeacher=menuTeacherExpression($pdo);bookingLock($pdo);$pdo->beginTransaction();
+        $pdo=db();$menuTeacher=menuTeacherExpression($pdo);corporateBookingMailTable($pdo);
+        bookingLock($pdo);$pdo->beginTransaction();
         try{
             $q=$pdo->prepare('SELECT s.id,s.teacher_id,s.starts_at,s.ends_at,s.booked_id
               FROM corporate_slots s JOIN corporate_teachers ct
@@ -290,21 +291,11 @@ function corporateRoute(string $action,string $method): void {
             $insert->execute([$campaign['id'],$slotId,$teacher,$customerId,$name,$email,$phone]);
             $id=(int)$pdo->lastInsertId();
             $pdo->prepare('UPDATE corporate_slots SET booked_id=? WHERE id=? AND booked_id IS NULL')->execute([$id,$slotId]);
+            corporateBookingMailQueue($pdo,$id,'confirmed');
             $pdo->commit();$_SESSION['last_corporate_booking_at']=time();
             bookingUnlock($pdo);
-            // Reservation is committed first; a mail-provider outage must not cancel it.
-            $confirmationSent=false;
-            if(corporateEmailReady()){
-                try{
-                    $teacherName=corporateTeacherName($teacher);
-                    $confirmationSent=corporateEmailBookingConfirmation(
-                        $email,$name,(string)($teacherName['name']??'担当講師'),$date,$time,$id);
-                }catch(Throwable $mailError){
-                    error_log('[corporate] confirmation email could not be sent for booking #'.$id);
-                }
-            }
             jsonOut(['ok'=>true,'booking_id'=>$id,'date'=>$date,'time'=>$time,
-                'confirmation_email_sent'=>$confirmationSent]);
+                'confirmation_email_queued'=>corporateEmailReady()]);
         }catch(CorporateBookingConflict $e){
             if($pdo->inTransaction())$pdo->rollBack();
             bookingUnlock($pdo);
@@ -372,7 +363,6 @@ function corporateRoute(string $action,string $method): void {
            'publication_blockers'=>corporateAuthorized($campaign)?[]:corporatePublicationBlockers($campaign),
            'intake_started'=>corporateBookingIntakeStarted(),
            'intake_opens_on'=>CORPORATE_BOOKING_OPENS_ON,
-           'notification_email_ready'=>corporateEmailReady(),
            'publication_review_required'=>$campaign && !corporatePublicationReviewRecorded((int)$campaign['id']) &&
                (setting('CORPORATE_TLS_APPROVED')!=='yes'||setting('CORPORATE_PRIVACY_APPROVED')!=='yes'),
            'can_manage_publication'=>isMasterAdmin(),
@@ -496,11 +486,12 @@ function corporateRoute(string $action,string $method): void {
        requireAdmin();checkCsrf();$v=body();
        $id=(int)($v['id']??0);$status=(string)($v['status']??'');
        if($id<1||!in_array($status,['confirmed','completed','cancelled','no_show'],true))fail('予約状態が不正です');
-       $pdo=db();$pdo->beginTransaction();
+       $pdo=db();
+       if($status==='cancelled')corporateBookingMailTable($pdo);
+       $pdo->beginTransaction();
        try{
-          $q=$pdo->prepare('SELECT b.status,b.slot_id,b.customer_email,b.customer_name,s.starts_at,s.ends_at,t.name AS teacher_name
-               FROM corporate_bookings b JOIN corporate_slots s ON s.id=b.slot_id
-               JOIN teachers t ON t.id=b.teacher_id WHERE b.id=? FOR UPDATE');
+          $q=$pdo->prepare('SELECT b.status,b.slot_id,s.ends_at FROM corporate_bookings b
+               JOIN corporate_slots s ON s.id=b.slot_id WHERE b.id=? FOR UPDATE');
           $q->execute([$id]);$current=$q->fetch();
           if(!$current){$pdo->rollBack();fail('予約がありません',404);}
           if(in_array($status,['completed','no_show'],true)){
@@ -515,18 +506,10 @@ function corporateRoute(string $action,string $method): void {
             ->execute([$status,$status,$id]);
           if($status==='cancelled')$pdo->prepare('UPDATE corporate_slots SET booked_id=NULL WHERE id=? AND booked_id=?')
             ->execute([$current['slot_id'],$id]);
+          $newCancellation=$status==='cancelled'&&$current['status']!=='cancelled';
+          if($newCancellation)corporateBookingMailQueue($pdo,$id,'cancelled');
           $pdo->commit();
        }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
-       $notificationSent=null;
-       if($status==='cancelled'&&$current['status']!=='cancelled'){
-           $notificationSent=false;
-           if(corporateEmailReady()){
-               try{
-                   $notificationSent=corporateEmailBookingCancelled($current['customer_email'],$current['customer_name'],
-                       $current['teacher_name'],$current['starts_at'],$id);
-               }catch(Throwable $e){error_log('[corporate] cancellation email could not be sent for booking #'.$id);}
-           }
-       }
-       jsonOut(['ok'=>true,'cancellation_email_sent'=>$notificationSent]);
+       jsonOut(['ok'=>true,'cancellation_email_queued'=>$newCancellation,'notification_email_ready'=>corporateEmailReady()]);
     }
 }

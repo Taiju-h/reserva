@@ -24,7 +24,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    command: ["php", "ops/sync-corporate-calendar.php", "--watch"]
+    command: ["/bin/sh", "-c", "while true; do php ops/sync-corporate-calendar.php; sleep 20; done"]
     restart: unless-stopped
     volumes:
       - ./:/var/www/html:ro

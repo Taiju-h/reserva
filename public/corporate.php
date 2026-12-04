@@ -109,6 +109,6 @@ $previewJson=$preview ? json_encode($corporatePreview,
 <script type="application/json" id="corporatePreviewData"><?= $previewJson ?></script>
 <?php endif; ?>
 <?php if($showReservationForm): ?>
-<script src="/assets/corporate.js?v=20261204-intake" defer></script>
+<script src="/assets/corporate.js?v=20261204-notifications" defer></script>
 <?php endif; ?>
 </body></html>

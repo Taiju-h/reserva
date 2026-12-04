@@ -96,6 +96,11 @@ $previewJson=$preview ? json_encode($corporatePreview,
 <section class="panel" aria-labelledby="corporateOfficeHeading">
 <h2 id="corporateOfficeHeading">変更・キャンセル、継続相談について</h2>
 <p><?= CORPORATE_CHANGE_NOTICE ?></p>
+<?php if(corporateEmailReady()): ?>
+<p>予約確定時と、事務局でキャンセルが確定したときに、登録したメールアドレスへご案内を送ります。</p>
+<?php else: ?>
+<p>予約番号は、予約完了画面でご確認ください。事務局へのご連絡の際は予約番号をお知らせください。</p>
+<?php endif; ?>
 <p><?= CORPORATE_REPEAT_NOTICE ?></p>
 <p><a href="<?= CORPORATE_OFFICE_CONTACT_PATH ?>">事務局へのお問い合わせ</a></p>
 </section>

@@ -24,17 +24,22 @@ $previewJson=$preview ? json_encode($corporatePreview,
 <section class="intro">
 <p class="eyebrow">丹青社 専用窓口</p>
 <h1>キャリア相談</h1>
-<p>2026年12月20日〜2027年2月28日（12月28日〜1月3日はお休み）</p>
-<p>相談50分＋記録・休憩10分の、1回60分枠です。利用者の方にお支払いは発生しません。</p>
+<p>相談実施期間は2026年12月20日〜2027年2月28日です（12月28日〜1月3日はお休み）。</p>
+<p>ご相談は1回50分です。利用者の方にお支払いは発生しません。</p>
 <?php if($preview): ?>
 <p class="privacy"><strong>管理者プレビュー</strong>　登録済みの講師と仮の空き枠を表示します。入力内容や予約は保存されず、メールも送信されません。<br><a href="/admin?page=corporate">丹青社の管理画面へ</a></p>
 <?php endif; ?>
 </section>
 <?php if(!$showReservationForm): ?>
 <section class="panel" aria-labelledby="reservationOpeningStatus">
+<?php if($corporateOpeningScheduled??false): ?>
+<h2 id="reservationOpeningStatus">予約受付は12月7日（月）から</h2>
+<p>受付開始後に、このページからご予約いただけます。</p>
+<?php else: ?>
 <h2 id="reservationOpeningStatus">予約受付は準備中です</h2>
 <p>受付開始のご案内をお待ちください。</p>
 <p><a href="/admin?page=corporate">管理者ログイン</a></p>
+<?php endif; ?>
 </section>
 <?php else: ?>
 <div class="stepbar"><span id="step1label" class="active">1. お客様情報</span><span id="step2label">2. 先生を選ぶ</span><span id="step3label">3. 日時を選ぶ</span></div>
@@ -42,10 +47,9 @@ $previewJson=$preview ? json_encode($corporatePreview,
 <h2>はじめにお客様情報をご入力ください</h2>
 <p>この予約は丹青社向け専用です。</p>
 <form id="identity" method="post">
-<label>お名前 <input name="name" autocomplete="<?= $preview?'off':'name' ?>" maxlength="100"<?= $preview?' value="入力例"':'' ?> required></label>
+<label>お名前（フルネーム） <input name="name" autocomplete="<?= $preview?'off':'name' ?>" maxlength="100"<?= $preview?' value="入力例"':'' ?> required></label>
 <label>メールアドレス <input name="email" type="email" autocomplete="<?= $preview?'off':'email' ?>" maxlength="254"<?= $preview?' value="sample@example.com"':'' ?> required></label>
-<label>電話番号（任意） <input name="phone" autocomplete="tel" maxlength="40"></label>
-<label>社員番号など（任意） <input name="employee_reference" maxlength="80" placeholder="必要な場合のみ"></label>
+<label>会社携帯番号（任意） <input name="phone" type="tel" autocomplete="off" maxlength="40"></label>
 <div class="privacy">入力された情報は予約の確認・管理、相談の実施連絡、会社への利用実績の集計に利用します。相談内容や健康情報は入力しないでください。会社への請求は実施済み件数で集計します。</div>
 <label class="agree"><input name="consent" type="checkbox" value="1" required> <?= $preview?'入力内容を確認しました。':'個人情報の利用目的を確認し同意します。' ?></label>
 <button type="submit">入力内容を確認して先生を選ぶ</button>
@@ -85,15 +89,21 @@ $previewJson=$preview ? json_encode($corporatePreview,
 <?php if($preview): ?>
 <a href="/tanseisha?preview=1">最初に戻る</a>
 <?php else: ?>
-<p>本ページでのカード決済はありません。予約番号をお控えください。</p>
+<p>変更・キャンセルのお問い合わせには、予約番号をお知らせください。</p>
 <?php endif; ?>
 </section>
 <?php endif; ?>
+<section class="panel" aria-labelledby="corporateOfficeHeading">
+<h2 id="corporateOfficeHeading">変更・キャンセル、継続相談について</h2>
+<p><?= CORPORATE_CHANGE_NOTICE ?></p>
+<p><?= CORPORATE_REPEAT_NOTICE ?></p>
+<p><a href="<?= CORPORATE_OFFICE_CONTACT_PATH ?>">事務局へのお問い合わせ</a></p>
+</section>
 </main>
 <?php if($preview): ?>
 <script type="application/json" id="corporatePreviewData"><?= $previewJson ?></script>
 <?php endif; ?>
 <?php if($showReservationForm): ?>
-<script src="/assets/corporate.js?v=20261201-preview" defer></script>
+<script src="/assets/corporate.js?v=20261204-intake" defer></script>
 <?php endif; ?>
 </body></html>

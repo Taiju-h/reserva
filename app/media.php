@@ -76,6 +76,7 @@ function inquiryCreate(): never {
     $message=trim((string)($v['message']??''));
     if(mb_strlen($name)<1 || mb_strlen($name)>100 || !filter_var($email,FILTER_VALIDATE_EMAIL) || strlen($email)>254 || mb_strlen($message)<5 || mb_strlen($message)>3000) fail('入力内容をご確認ください');
     if(time()-(int)($_SESSION['last_inquiry_at']??0)<60) fail('続けて送信する場合は少し時間を空けてください',429);
+    if(($v['topic']??'')==='tanseisha')$message="【丹青社 キャリア相談】\n".$message;
     $q=db()->prepare('INSERT INTO inquiries(name,email,message) VALUES(?,?,?)');
     $q->execute([$name,$email,$message]);
     $_SESSION['last_inquiry_at']=time();

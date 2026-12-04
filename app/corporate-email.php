@@ -49,14 +49,22 @@ function corporateEmailSend(string $address,string $code): bool {
 }
 function corporateEmailBookingConfirmation(string $address,string $name,string $teacher,
     string $date,string $time,int $bookingId): bool {
+    $officeUrl=rtrim(setting('APP_URL','https://hanamaru.uzero.style'),'/').CORPORATE_OFFICE_CONTACT_PATH;
     $text="{$name} 様\n\n丹青社 キャリア相談のご予約を受け付けました。\n\n".
         "予約番号：{$bookingId}\n担当講師：{$teacher}\n".
-        "相談日：{$date}\n開始時刻：{$time}\n".
-        "相談50分・記入と休憩10分（計60分枠）\n".
-        "利用者のお支払い：ありません\n\n".
-        "変更・取消が必要な場合は、案内を受けた事務局へご連絡ください。\n\n".
+        "相談日：{$date}\n開始時刻：{$time}\n相談時間：50分\n利用者のお支払い：ありません\n\n".
+        CORPORATE_CHANGE_NOTICE."\n事務局へのお問い合わせ：{$officeUrl}\n\n".
+        CORPORATE_REPEAT_NOTICE."\n\n".
         "※このメールは予約受付に伴い送信されています。\n";
     return corporateEmailDeliver($address,'【ハナマルキャリア】丹青社 キャリア相談の予約確認',$text);
+}
+function corporateEmailBookingCancelled(string $address,string $name,string $teacher,string $startsAt,int $bookingId): bool {
+    $when=substr($startsAt,0,16);
+    $officeUrl=rtrim(setting('APP_URL','https://hanamaru.uzero.style'),'/').CORPORATE_OFFICE_CONTACT_PATH;
+    $text="{$name} 様\n\n丹青社 キャリア相談のご予約を取り消しました。\n\n".
+        "予約番号：{$bookingId}\n担当講師：{$teacher}\n相談日時：{$when}\n\n".
+        "事務局へのお問い合わせ：{$officeUrl}\n";
+    return corporateEmailDeliver($address,'【ハナマルキャリア】丹青社 キャリア相談のキャンセル確認',$text);
 }
 function corporateEmailRoute(string $action,string $method): void {
     if($action==='corporateEmailPolicy' && $method==='GET'){
@@ -73,7 +81,7 @@ function corporateEmailRoute(string $action,string $method): void {
         if(!corporateEmailReady())fail('確認メールの送信設定が未完了です。管理者にご連絡ください',503);
         $v=body();
         $campaign=corporateCampaign();
-        if(!corporateAuthorized($campaign,(string)($v['access_code']??'')))fail('企業専用コードが正しくありません',403);
+        requireCorporateBookingIntake($campaign);
         $email=strtolower(trim((string)($v['email']??'')));
         if(!filter_var($email,FILTER_VALIDATE_EMAIL)||strlen($email)>254)fail('メールアドレスをご確認ください');
         if((int)($campaign['roster_required']??0)===1){

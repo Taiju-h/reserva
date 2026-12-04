@@ -26,6 +26,15 @@ $cases=[
   ['2026-12-20','09:30',false,'no half hour'],
 ];
 $failed=0;
+$intakeCases=[
+  ['2026-12-06T14:59:59Z',false],
+  ['2026-12-06T15:00:00Z',true],
+];
+foreach($intakeCases as [$instant,$expected]){
+    if(corporateBookingIntakeStarted(new DateTimeImmutable($instant))!==$expected){
+        fwrite(STDERR,"FAIL: Japan time booking opening $instant\n");$failed++;
+    }
+}
 foreach($cases as [$date,$time,$expected,$description]){
     $value=corporateAllowedStart($date,$time);
     if($value!==$expected){
@@ -63,4 +72,4 @@ if(array_column($custom['2026-12-20']??[],'time')!==['09:00']||
     fwrite(STDERR,"FAIL: custom hours must match each day's hours\n");$failed++;
 }
 if($failed){fwrite(STDERR,"$failed corporate schedule test failures\n");exit(1);}
-echo "PASS ".(count($cases)+count($intervals)+count($previewCases)+1)." corporate scheduling cases\n";
+echo "PASS ".(count($cases)+count($intervals)+count($previewCases)+count($intakeCases)+1)." corporate scheduling cases\n";

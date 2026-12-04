@@ -13,6 +13,10 @@ function corporateCampaign(): array {
 function corporateAuthorized(array $campaign): bool {
     return $campaign && (int)$campaign['published']===1;
 }
+function requireCorporateBookingIntake(array $campaign): void {
+    if(!corporateAuthorized($campaign))fail('現在は予約を受け付けていません',403);
+    if(!corporateBookingIntakeStarted())fail('予約受付は12月7日（月）から開始します',403);
+}
 function corporatePublicationReviewRecorded(int $campaignId): bool {
     $q=db()->prepare('SELECT 1 FROM settings WHERE `key`=?');
     $q->execute(['corporate_publication_review_'.$campaignId]);
@@ -81,25 +85,26 @@ function corporateAvailability(int $campaignId,int $teacherId,string $date): arr
     if(!dateValid($date)||$date<'2026-12-20'||$date>'2027-02-28')return [];
     if($date>='2026-12-28'&&$date<='2027-01-03')return [];
     bookingTeacherAssignments();
+    $pdo=db();$menuTeacher=menuTeacherExpression($pdo);
     $now=(new DateTimeImmutable('now',new DateTimeZone('Asia/Tokyo')))->format('Y-m-d H:i:s');
-    $q=db()->prepare('SELECT s.id,DATE_FORMAT(s.starts_at,"%H:%i") AS time
+    $q=$pdo->prepare("SELECT s.id,DATE_FORMAT(s.starts_at,'%H:%i') AS time
       FROM corporate_slots s WHERE s.campaign_id=? AND s.teacher_id=? AND DATE(s.starts_at)=?
       AND s.starts_at>? AND s.booked_id IS NULL
       AND NOT EXISTS (
          SELECT 1 FROM bookings b JOIN menus m ON m.id=b.menu_id
          LEFT JOIN booking_teacher_assignments ba ON ba.booking_id=b.id
          LEFT JOIN stripe_payments sp ON sp.booking_id=b.id
-         WHERE COALESCE(ba.teacher_id,m.teacher_id)=s.teacher_id AND
-           (b.status IN ("confirmed","pending_review") OR
-             (b.status="pending_payment" AND sp.expires_at>NOW()))
+         WHERE COALESCE(ba.teacher_id,$menuTeacher)=s.teacher_id AND
+           (b.status IN ('confirmed','pending_review') OR
+             (b.status='pending_payment' AND sp.expires_at>NOW()))
            AND b.starts_at<s.ends_at AND b.ends_at>s.starts_at
-       ) ORDER BY s.starts_at');
+       ) ORDER BY s.starts_at");
     $q->execute([$campaignId,$teacherId,$date,$now]);
     return array_values(array_filter($q->fetchAll(PDO::FETCH_ASSOC),
       static fn($r)=>corporateTimeAllowed($date,$r['time'])));
 }
 function corporateBookingRows(int $campaignId,?bool $deleted=null): array {
-    $query='SELECT b.id,b.customer_name,b.customer_email,b.customer_phone,b.employee_reference,b.status,
+    $query='SELECT b.id,b.customer_name,b.customer_email,b.customer_phone,b.status,
         s.starts_at,s.ends_at,t.name AS teacher_name';
     $from=' FROM corporate_bookings b JOIN corporate_slots s ON s.id=b.slot_id JOIN teachers t ON t.id=b.teacher_id';
     if($deleted===null){
@@ -185,13 +190,12 @@ function corporateRoute(string $action,string $method): void {
     }
     if($action==='corporateAccess' && $method==='POST'){
         checkCsrf();$v=body();$campaign=corporateCampaign();
-        if(!corporateAuthorized($campaign))fail('現在は予約を受け付けていません',403);
+        requireCorporateBookingIntake($campaign);
         $name=trim((string)($v['name']??''));
         $email=strtolower(trim((string)($v['email']??'')));
         $phone=trim((string)($v['phone']??''));
-        $reference=trim((string)($v['employee_reference']??''));
         if(mb_strlen($name)<1||mb_strlen($name)>100||!filter_var($email,FILTER_VALIDATE_EMAIL)||
-           strlen($email)>254||strlen($phone)>40||mb_strlen($reference)>80)fail('氏名・メールアドレスをご確認ください');
+           strlen($email)>254||strlen($phone)>40)fail('氏名・メールアドレス・会社携帯番号をご確認ください');
         if(empty($v['consent']))fail('個人情報の利用目的への同意が必要です');
         if(!corporateEmailVerified($campaign,$email))fail('メールアドレスの確認が必要です',403);
         if((int)($campaign['roster_required']??0)===1){
@@ -202,8 +206,8 @@ function corporateRoute(string $action,string $method): void {
         // An email address identifies the customer record, but is not proof of ownership.
         // Store it only for the active company campaign; never expose records by email lookup.
         $q=db()->prepare('INSERT IGNORE INTO corporate_customers
-           (campaign_id,email,name,phone,employee_reference) VALUES(?,?,?,?,?)');
-        $q->execute([$campaign['id'],$email,$name,$phone,$reference?:null]);
+           (campaign_id,email,name,phone) VALUES(?,?,?,?)');
+        $q->execute([$campaign['id'],$email,$name,$phone]);
         $q=db()->prepare('SELECT id FROM corporate_customers WHERE campaign_id=? AND email=?');
         $q->execute([$campaign['id'],$email]);
         $_SESSION['corporate_customer_id']=(int)$q->fetchColumn();
@@ -225,7 +229,7 @@ function corporateRoute(string $action,string $method): void {
     }
     if($action==='corporateAvailability' && $method==='POST'){
         checkCsrf();$v=body();$campaign=corporateCampaign();
-        if(!corporateAuthorized($campaign))fail('現在は予約を受け付けていません',403);
+        requireCorporateBookingIntake($campaign);
         $teacher=(int)($v['teacher_id']??0);$date=(string)($v['date']??'');
         $q=db()->prepare('SELECT COUNT(*) FROM corporate_teachers WHERE campaign_id=? AND teacher_id=? AND enabled=1');
         $q->execute([$campaign['id'],$teacher]);if(!$q->fetchColumn())fail('この先生は対象外です',403);
@@ -233,12 +237,12 @@ function corporateRoute(string $action,string $method): void {
     }
     if($action==='corporateBook' && $method==='POST'){
         checkCsrf();$v=body();$campaign=corporateCampaign();
-        if(!corporateAuthorized($campaign))fail('現在は予約を受け付けていません',403);
+        requireCorporateBookingIntake($campaign);
         if(time()-(int)($_SESSION['last_corporate_booking_at']??0)<60)fail('続けて予約する場合は1分後に再試行してください',429);
         $name=trim((string)($v['name']??''));$email=strtolower(trim((string)($v['email']??'')));
-        $phone=trim((string)($v['phone']??''));$ref=trim((string)($v['employee_reference']??''));
+        $phone=trim((string)($v['phone']??''));
         if(mb_strlen($name)<1||mb_strlen($name)>100||!filter_var($email,FILTER_VALIDATE_EMAIL)||
-           strlen($email)>254||strlen($phone)>40||mb_strlen($ref)>80)fail('お客様情報を確認してください');
+           strlen($email)>254||strlen($phone)>40)fail('お客様情報を確認してください');
         if(empty($v['consent']))fail('個人情報の利用目的への同意が必要です');
         if(!corporateEmailVerified($campaign,$email))fail('メールアドレスの確認が必要です',403);
         if((int)($campaign['roster_required']??0)===1){
@@ -252,7 +256,7 @@ function corporateRoute(string $action,string $method): void {
            fail('先にお客様情報を登録してください',401);
         $slotId=(int)($v['slot_id']??0);$teacher=(int)($v['teacher_id']??0);
         bookingTeacherAssignments();
-        $pdo=db();bookingLock($pdo);$pdo->beginTransaction();
+        $pdo=db();$menuTeacher=menuTeacherExpression($pdo);bookingLock($pdo);$pdo->beginTransaction();
         try{
             $q=$pdo->prepare('SELECT s.id,s.teacher_id,s.starts_at,s.ends_at,s.booked_id
               FROM corporate_slots s JOIN corporate_teachers ct
@@ -267,23 +271,23 @@ function corporateRoute(string $action,string $method): void {
                 throw new CorporateBookingConflict('この時間は受付できません');
             }
             // The same instructor may also be assigned to general paid consultations.
-            $conflict=$pdo->prepare('SELECT COUNT(*) FROM bookings b JOIN menus m ON m.id=b.menu_id
+            $conflict=$pdo->prepare("SELECT COUNT(*) FROM bookings b JOIN menus m ON m.id=b.menu_id
               LEFT JOIN booking_teacher_assignments ba ON ba.booking_id=b.id
               LEFT JOIN stripe_payments sp ON sp.booking_id=b.id
-              WHERE COALESCE(ba.teacher_id,m.teacher_id)=? AND
-                (b.status IN ("confirmed","pending_review") OR
-                 (b.status="pending_payment" AND sp.expires_at>NOW()))
-                AND b.starts_at<? AND b.ends_at>?');
+              WHERE COALESCE(ba.teacher_id,$menuTeacher)=? AND
+                (b.status IN ('confirmed','pending_review') OR
+                 (b.status='pending_payment' AND sp.expires_at>NOW()))
+                AND b.starts_at<? AND b.ends_at>?");
             $conflict->execute([$teacher,$slot['ends_at'],$slot['starts_at']]);
             if((int)$conflict->fetchColumn()>0){throw new CorporateBookingConflict('先生の別の予約と重複しています');}
-            $q=$pdo->prepare('SELECT COUNT(*) FROM corporate_bookings WHERE campaign_id=?
-                 AND customer_email=? AND status IN ("confirmed","completed")');
-            $q->execute([$campaign['id'],$email]);
+            $q=$pdo->prepare('SELECT COUNT(*) FROM corporate_bookings b JOIN corporate_slots s ON s.id=b.slot_id
+                 WHERE b.campaign_id=? AND b.customer_email=? AND b.status="confirmed" AND s.ends_at>?');
+            $q->execute([$campaign['id'],$email,$now]);
             if((int)$q->fetchColumn()>0){throw new CorporateBookingConflict('このメールアドレスでは既に予約があります。変更は事務局へご連絡ください');}
             $insert=$pdo->prepare('INSERT INTO corporate_bookings
-              (campaign_id,slot_id,teacher_id,customer_id,customer_name,customer_email,customer_phone,employee_reference)
-              VALUES(?,?,?,?,?,?,?,?)');
-            $insert->execute([$campaign['id'],$slotId,$teacher,$customerId,$name,$email,$phone,$ref?:null]);
+              (campaign_id,slot_id,teacher_id,customer_id,customer_name,customer_email,customer_phone)
+              VALUES(?,?,?,?,?,?,?)');
+            $insert->execute([$campaign['id'],$slotId,$teacher,$customerId,$name,$email,$phone]);
             $id=(int)$pdo->lastInsertId();
             $pdo->prepare('UPDATE corporate_slots SET booked_id=? WHERE id=? AND booked_id IS NULL')->execute([$id,$slotId]);
             $pdo->commit();$_SESSION['last_corporate_booking_at']=time();
@@ -366,6 +370,9 @@ function corporateRoute(string $action,string $method): void {
            'starts_on'=>$campaign['starts_on'],'ends_on'=>$campaign['ends_on']]:null,
            'teachers'=>$teachers,'assigned'=>$assigned,'slots'=>$slots,'bookings'=>$bookings,
            'publication_blockers'=>corporateAuthorized($campaign)?[]:corporatePublicationBlockers($campaign),
+           'intake_started'=>corporateBookingIntakeStarted(),
+           'intake_opens_on'=>CORPORATE_BOOKING_OPENS_ON,
+           'notification_email_ready'=>corporateEmailReady(),
            'publication_review_required'=>$campaign && !corporatePublicationReviewRecorded((int)$campaign['id']) &&
                (setting('CORPORATE_TLS_APPROVED')!=='yes'||setting('CORPORATE_PRIVACY_APPROVED')!=='yes'),
            'can_manage_publication'=>isMasterAdmin(),
@@ -491,8 +498,9 @@ function corporateRoute(string $action,string $method): void {
        if($id<1||!in_array($status,['confirmed','completed','cancelled','no_show'],true))fail('予約状態が不正です');
        $pdo=db();$pdo->beginTransaction();
        try{
-          $q=$pdo->prepare('SELECT b.status,b.slot_id,s.ends_at FROM corporate_bookings b
-               JOIN corporate_slots s ON s.id=b.slot_id WHERE b.id=? FOR UPDATE');
+          $q=$pdo->prepare('SELECT b.status,b.slot_id,b.customer_email,b.customer_name,s.starts_at,s.ends_at,t.name AS teacher_name
+               FROM corporate_bookings b JOIN corporate_slots s ON s.id=b.slot_id
+               JOIN teachers t ON t.id=b.teacher_id WHERE b.id=? FOR UPDATE');
           $q->execute([$id]);$current=$q->fetch();
           if(!$current){$pdo->rollBack();fail('予約がありません',404);}
           if(in_array($status,['completed','no_show'],true)){
@@ -507,7 +515,18 @@ function corporateRoute(string $action,string $method): void {
             ->execute([$status,$status,$id]);
           if($status==='cancelled')$pdo->prepare('UPDATE corporate_slots SET booked_id=NULL WHERE id=? AND booked_id=?')
             ->execute([$current['slot_id'],$id]);
-          $pdo->commit();jsonOut(['ok'=>true]);
+          $pdo->commit();
        }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
+       $notificationSent=null;
+       if($status==='cancelled'&&$current['status']!=='cancelled'){
+           $notificationSent=false;
+           if(corporateEmailReady()){
+               try{
+                   $notificationSent=corporateEmailBookingCancelled($current['customer_email'],$current['customer_name'],
+                       $current['teacher_name'],$current['starts_at'],$id);
+               }catch(Throwable $e){error_log('[corporate] cancellation email could not be sent for booking #'.$id);}
+           }
+       }
+       jsonOut(['ok'=>true,'cancellation_email_sent'=>$notificationSent]);
     }
 }

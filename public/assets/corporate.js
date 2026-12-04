@@ -125,7 +125,7 @@ $('confirmBooking').addEventListener('click',async()=>{
   if(!state.user||!state.teacher||!state.slot)return;
   if(preview){
     $('confirmation').textContent=state.teacher.name+'先生 / '+$('consultDate').value+' '+state.slot.time+
-      '開始（50分相談＋10分）。入力内容と予約は保存されていません。';
+      '開始（相談50分）。入力内容と予約は保存されていません。';
     show('complete');
     return;
   }
@@ -136,7 +136,7 @@ $('confirmBooking').addEventListener('click',async()=>{
       ...state.user,teacher_id:Number(state.teacher.id),slot_id:Number(state.slot.id)
     });
     $('confirmation').textContent='予約番号 '+d.booking_id+' / '+state.teacher.name+'先生 / '+d.date+' '+d.time+
-      '開始（50分相談＋10分）。'+(d.confirmation_email_sent?'確認メールを送信しました。':'予約番号を必ずお控えください。確認メールが送信されていない可能性があります。');
+      '開始（相談50分）。'+(d.confirmation_email_sent?'確認メールを送信しました。':'確認メールを送信できませんでした。予約番号をお控えください。');
     show('complete');
   }catch(e){
     $('bookingMessage').textContent=e.message;

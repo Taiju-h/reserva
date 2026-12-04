@@ -355,7 +355,8 @@ try {
         $previewRequested=($_GET['preview']??'')==='1';
         if($previewRequested)requireAdmin();
         $campaign=corporateCampaign();
-        $corporateAcceptingReservations=corporateAuthorized($campaign);
+        $corporateOpeningScheduled=corporateAuthorized($campaign)&&!corporateBookingIntakeStarted();
+        $corporateAcceptingReservations=corporateAuthorized($campaign)&&!$corporateOpeningScheduled;
         if($previewRequested||($campaign&&!$corporateAcceptingReservations&&admin())){
             if(!$campaign)fail('先に案件と担当講師を保存してください',404);
             $corporatePreview=[
@@ -410,7 +411,10 @@ if(rtrim((string)parse_url($_SERVER['REQUEST_URI']??'/',PHP_URL_PATH),'/')==='/a
 </section>
 <section class="panel hidden" id="reservationStep"><h2>ご予約日時</h2><div class="reservation-date-row"><div><label for="date">希望日</label><input id="date" type="date"></div><div class="reservation-date-display" aria-live="polite"><span>選択中の日程</span><strong id="selectedDateDisplay">日付を選択してください</strong></div></div><div class="reservation-time-heading"><p class="muted">ご予約可能な時間</p><div class="time-filters" id="timeFilters" aria-label="時間帯を選択"><button type="button" class="time-filter active" data-period="morning">午前</button><button type="button" class="time-filter" data-period="afternoon">午後</button><button type="button" class="time-filter" data-period="evening">夜間</button></div></div><div class="times" id="times">先にメニューと日付を選択してください。</div><div class="chosen-slot-summary" id="chosenSlotSummary" aria-live="polite" hidden><span>ご予約日時</span><strong id="chosenSlotDisplay"></strong></div></section>
 <section class="panel hidden" id="customerStep"><h2>お客様情報</h2><form id="bookingForm"><div class="row"><div><label>お名前 *</label><input name="name" maxlength="100" required autocomplete="name"></div><div><label>メールアドレス *</label><input name="email" type="email" maxlength="254" required autocomplete="email"></div></div><label>電話番号</label><input name="phone" maxlength="40" autocomplete="tel"><label>備考</label><textarea name="note" maxlength="1000"></textarea><p id="selection" class="muted"></p><div id="bookingError"></div><button id="bookBtn" disabled>予約を確定する</button></form></section><section class="panel extras"><h2>キャンセル待ち登録</h2><p class="muted">満席時に希望日時を登録できます。空きが出た場合の自動通知は準備中です。</p>
-<form id="waitlistForm"><label>メニュー</label><select name="menu_id" required id="waitlistMenu"></select><label>希望日（任意）</label><input name="date" type="date"><label>お名前（任意）</label><input name="name" maxlength="100"><label>メールアドレス</label><input name="email" type="email" maxlength="254" required><button type="submit">キャンセル待ち登録</button><p id="waitlistResult"></p></form><h2>利用可能な月額プラン</h2><p class="muted">現在利用可能なものはありません。</p><h2>利用可能な回数券</h2><p class="muted">現在利用可能なものはありません。</p></section><section class="panel" id="contact"><h2>お問い合わせ</h2><form id="inquiryForm"><label>お名前</label><input name="name" maxlength="100" required><label>メールアドレス</label><input name="email" type="email" maxlength="254" required><label>お問い合わせ内容</label><textarea name="message" minlength="5" maxlength="3000" required></textarea><button type="submit">お問い合わせを送信</button><p id="inquiryResult"></p></form></section><div class="legal-links"><a href="https://reserva.be/hanamarusoudan/terms" target="_blank" rel="noopener noreferrer">現行サービスの利用規約</a><a href="https://reserva.be/hanamarusoudan/privacy" target="_blank" rel="noopener noreferrer">現行サービスのプライバシーポリシー</a><a href="https://reserva.be/hanamarusoudan/tokushohou" target="_blank" rel="noopener noreferrer">現行サービスの特商法表示</a></div></main>
+<form id="waitlistForm"><label>メニュー</label><select name="menu_id" required id="waitlistMenu"></select><label>希望日（任意）</label><input name="date" type="date"><label>お名前（任意）</label><input name="name" maxlength="100"><label>メールアドレス</label><input name="email" type="email" maxlength="254" required><button type="submit">キャンセル待ち登録</button><p id="waitlistResult"></p></form><h2>利用可能な月額プラン</h2><p class="muted">現在利用可能なものはありません。</p><h2>利用可能な回数券</h2><p class="muted">現在利用可能なものはありません。</p></section><?php $tanseishaInquiry=($_GET['inquiry']??'')==='tanseisha'; ?>
+<section class="panel" id="contact"><h2><?= $tanseishaInquiry?'丹青社 キャリア相談 事務局へのお問い合わせ':'お問い合わせ' ?></h2>
+<?php if($tanseishaInquiry): ?><p>変更・キャンセルのご連絡には、予約番号とご希望の内容を添えてください。</p><?php endif; ?>
+<form id="inquiryForm"><?php if($tanseishaInquiry): ?><input type="hidden" name="topic" value="tanseisha"><?php endif; ?><label>お名前</label><input name="name" maxlength="100" required><label>メールアドレス</label><input name="email" type="email" maxlength="254" required><label>お問い合わせ内容</label><textarea name="message" minlength="5" maxlength="3000" required></textarea><button type="submit">お問い合わせを送信</button><p id="inquiryResult"></p></form></section><div class="legal-links"><a href="https://reserva.be/hanamarusoudan/terms" target="_blank" rel="noopener noreferrer">現行サービスの利用規約</a><a href="https://reserva.be/hanamarusoudan/privacy" target="_blank" rel="noopener noreferrer">現行サービスのプライバシーポリシー</a><a href="https://reserva.be/hanamarusoudan/tokushohou" target="_blank" rel="noopener noreferrer">現行サービスの特商法表示</a></div></main>
 <main id="adminView" class="hidden"><div class="hero"><h1>予約管理</h1><p>予約・メニュー・営業時間を管理します。</p></div>
 <section id="loginPanel" class="panel"><h2>管理者ログイン</h2><form id="loginForm"><label for="adminLoginId">ログインID（マスターは空欄でも可）</label><input id="adminLoginId" name="login_id" autocomplete="username" placeholder="master または登録したID"><label for="password">パスワード</label><input type="password" id="password" autocomplete="current-password" required><p id="loginError"></p><button>ログイン</button></form></section>
 <div id="dashboard" class="hidden">
@@ -552,7 +556,7 @@ if(rtrim((string)parse_url($_SERVER['REQUEST_URI']??'/',PHP_URL_PATH),'/')==='/a
 </section></div></div></div></main>
 <footer>Hanamaru Reservation Platform</footer>
 <script src="/assets/operations.js?v=20261123-explain2" defer></script>
-<script src="/assets/corporate-admin.js?v=20261204-career" defer></script>
+<script src="/assets/corporate-admin.js?v=20261204-intake" defer></script>
 <script src="/assets/corporate-calendar.js?v=20261203" defer></script>
 <script src="/assets/instructor-admin.js?v=20261126-1" defer></script>
 <script src="/assets/corporate-roster-admin.js?v=20261126-1" defer></script>
@@ -562,7 +566,7 @@ if(rtrim((string)parse_url($_SERVER['REQUEST_URI']??'/',PHP_URL_PATH),'/')==='/a
 <script src="/assets/favicon-admin.js?v=20261123-1" defer></script>
 <script src="/assets/teacher-profiles-admin.js?v=20261123-profile3" defer></script>
 <script src="/assets/site-extras.js" defer></script>
-<script src="/assets/booking-admin.js?v=20261204-career"></script>
+<script src="/assets/booking-admin.js?v=20261204-intake"></script>
 <script>
 'use strict';
 let cfg={},pickedMenu=null,pickedTime='',csrfToken='';

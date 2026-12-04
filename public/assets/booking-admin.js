@@ -66,7 +66,6 @@ function renderRow(booking){
   const email=booking.customer_email||booking.email;
   const phone=booking.customer_phone||booking.phone;
   const contact=[email,phone].filter(Boolean).map(x=>'<span>'+esc(x)+'</span>').join('');
-  const meta=[contact,booking.employee_reference?'社員番号等 '+esc(booking.employee_reference):''].filter(Boolean).join('');
   const [label,tone]=statuses[booking.status]||['状態未設定','inactive'];
   const actions=booking.deleted_at?makeAction(booking,'restore','削除を戻す'):
     bookingActions(booking)+makeAction(booking,'delete','削除','この予約を一覧から削除しますか？　予約枠を空ける場合は「予約を取消」を選んでください。');
@@ -76,7 +75,7 @@ function renderRow(booking){
     (!isCorporate&&!booking.deleted_at?'<button type="button" class="secondary hana-booking-assign" data-assign-booking="'+Number(booking.id)+'">'+
       (booking.teacher_name?'担当を変更':'担当を選ぶ')+'</button>':'')+'</td>'+
     '<td><strong>'+esc(booking.customer_name)+'</strong>'+
-    (meta?'<details><summary>連絡先・詳細</summary><div class="hana-booking-contact">'+meta+'</div></details>':'')+'</td>'+
+    (contact?'<details><summary>連絡先・詳細</summary><div class="hana-booking-contact">'+contact+'</div></details>':'')+'</td>'+
     '<td><span class="hana-booking-status '+tone+'">'+esc(label)+'</span>'+
     (booking.deleted_at?'<small>削除 '+esc(formatDay(booking.deleted_at.slice(0,10)))+' '+esc(booking.deleted_at.slice(11,16))+'</small>':'')+'</td>'+
     '<td><div class="hana-booking-actions">'+actions+'</div></td></tr>';
@@ -88,7 +87,7 @@ function render(){
     if(dateFilter.value && !booking.starts_at.startsWith(dateFilter.value))return false;
     if(statusFilter.value && booking.status!==statusFilter.value)return false;
     return !q || [booking.customer_name,booking.customer_email,booking.email,booking.customer_phone,booking.phone,
-      booking.employee_reference,booking.menu_name,booking.teacher_name,booking.id].some(value=>
+      booking.menu_name,booking.teacher_name,booking.id].some(value=>
         String(value??'').normalize('NFKC').replace(/\s+/g,'').toLowerCase().includes(q));
   });
   const deleted=trashFilter.value==='deleted';
@@ -148,9 +147,13 @@ rows.addEventListener('click',async event=>{
       });
       actionStatus.textContent=bookingAction==='delete'?'予約を一覧から削除しました。':'予約を一覧に戻しました。';
     }else{
-      await api(isCorporate?'corporateBookingStatus':'setStatus',{},{
+      const result=await api(isCorporate?'corporateBookingStatus':'setStatus',{},{
         id:Number(bookingId),status:bookingAction
       });
+      if(isCorporate&&bookingAction==='cancelled'){
+        actionStatus.textContent=result.cancellation_email_sent===true?'予約を取り消し、利用者へメールを送信しました。':
+          result.cancellation_email_sent===false?'予約を取り消しました。メールを送信できなかったため、利用者へ個別にご連絡ください。':'予約は取消済みです。';
+      }
     }
     await refresh();
   }catch(e){

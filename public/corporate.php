@@ -22,7 +22,7 @@ $previewJson=$preview ? json_encode($corporatePreview,
 <header><a href="/" class="brand">ハナマルキャリア</a><span>丹青社 キャリア相談</span></header>
 <main>
 <section class="intro">
-<p class="eyebrow">企業向け・費用は会社負担</p>
+<p class="eyebrow">丹青社 専用窓口</p>
 <h1>キャリア相談</h1>
 <p>2026年12月20日〜2027年2月28日（12月28日〜1月3日はお休み）</p>
 <p>相談50分＋記録・休憩10分の、1回60分枠です。利用者の方にお支払いは発生しません。</p>

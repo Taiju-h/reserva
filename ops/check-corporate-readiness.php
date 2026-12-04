@@ -8,6 +8,11 @@ if(PHP_SAPI!=='cli')exit(1);
 $envFile=dirname(__DIR__).'/.env';
 if(!is_readable($envFile)){fwrite(STDERR,"ERROR: .env not readable\n");exit(1);}
 $env=[];
+function setting(string $key,string $fallback=''): string {
+    global $env;
+    return $env[$key]??$fallback;
+}
+require_once dirname(__DIR__).'/app/corporate-email.php';
 foreach(file($envFile,FILE_IGNORE_NEW_LINES|FILE_SKIP_EMPTY_LINES) as $line){
     $line=trim($line);
     if(!$line||str_starts_with($line,'#')||!str_contains($line,'='))continue;
@@ -30,9 +35,7 @@ try{
         'tls_review_approved'=>($env['CORPORATE_TLS_APPROVED']??'')==='yes',
         'privacy_review_approved'=>($env['CORPORATE_PRIVACY_APPROVED']??'')==='yes',
         'email_verification_mode'=>$env['CORPORATE_EMAIL_VERIFICATION']??'off',
-        'mail_delivery_configured'=>!empty($env['CORPORATE_MAILGUN_DOMAIN']) &&
-            !empty($env['CORPORATE_MAILGUN_API_KEY']) &&
-            filter_var($env['CORPORATE_MAIL_FROM']??'',FILTER_VALIDATE_EMAIL)!==false];
+        'mail_delivery_configured'=>corporateEmailReady()];
     if(!$missing){
         $campaign=$db->query("SELECT id,starts_on,ends_on,published,roster_required
              FROM corporate_campaigns WHERE code='tanseisha' LIMIT 1")->fetch();

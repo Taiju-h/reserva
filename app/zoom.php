@@ -11,6 +11,9 @@ function zoomConfigured(array $env): bool {
     }
     return filter_var($env['ZOOM_HOST_EMAIL'],FILTER_VALIDATE_EMAIL)!==false;
 }
+function corporateMeetingCapacity(): int {
+    return max(1,(int)setting('ZOOM_MAX_CONCURRENT_MEETINGS','1'));
+}
 function zoomMeetingTopic(string $teacher,string $startsAt): string {
     $d=DateTimeImmutable::createFromFormat('!Y-m-d H:i:s',$startsAt,new DateTimeZone('Asia/Tokyo'));
     if(!$d || $d->format('Y-m-d H:i:s')!==$startsAt)throw new InvalidArgumentException('Invalid meeting start');
@@ -97,7 +100,7 @@ function zoomAdminRoute(string $action,string $method): void {
     global $env;
     $configured=zoomConfigured($env);
     $host=(string)($env['ZOOM_HOST_EMAIL']??'');
-    $max=max(1,(int)($env['ZOOM_MAX_CONCURRENT_MEETINGS']??1));
+    $max=corporateMeetingCapacity();
     $result=['configured'=>$configured,'host_email'=>$host,
         'max_concurrent_meetings'=>$max,'api_implemented'=>true,
         'booking_integration_enabled'=>false];

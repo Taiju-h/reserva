@@ -39,7 +39,12 @@ function render(){
   const lastDay=campaign.ends_on||'2027-02-28';
   const firstOpenDay=Object.keys(data.slot_times||{}).find(date=>date>=today())||firstDay;
   const teachers=active.map(t=>'<label class="corporate-teacher-check"><input type="checkbox" value="'+Number(t.id)+'" '+(assigned.has(Number(t.id))?'checked':'')+'><span>'+esc(t.name)+'</span></label>').join('');
-  const slots=(data.slots||[]).slice(-120).map(s=>'<tr><td>'+esc(s.starts_at)+'</td><td>'+esc(s.teacher_name)+'</td><td>'+(s.booked_id?'予約済み':'空き')+'</td><td>'+(s.booked_id?'—':'<button type="button" class="secondary" data-remove-slot="'+Number(s.id)+'">削除</button>')+'</td></tr>').join('');
+  const slots=(data.slots||[]).slice(-120).map(s=>{
+    const status=s.booked_id?'予約済み':Number(s.blocked)?'受付停止':'空き';
+    return '<tr><td>'+esc(s.starts_at)+'</td><td>'+esc(s.teacher_name)+'</td><td>'+status+'</td><td>'+
+      (s.booked_id?'—':'<button type="button" class="secondary" data-remove-slot="'+Number(s.id)+'">削除</button>')+
+      '</td></tr>';
+  }).join('');
   host().innerHTML='<div class="actions hana-corporate-shortcuts"><a href="#corporateSlotsForm">予約枠を登録</a><a href="/admin?page=bookings&amp;view=tanseisha">丹青社の予約一覧</a></div>'+
     '<h3>案件設定</h3><p class="muted">専用URL：<a target="_blank" rel="noopener noreferrer" href="/tanseisha">/tanseisha</a>　期間：2026/12/20〜2027/2/28　休業：12/28〜1/3</p>'+
     '<form id="corporateSetupForm"><label>案件名<input name="name" maxlength="150" value="'+esc(campaign.name||'丹青社 キャリア相談')+'" required></label>'+

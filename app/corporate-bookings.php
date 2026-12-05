@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 // Isolated company-funded pilot. Never calls Stripe and never modifies public menus.
+require_once __DIR__.'/corporate-schedule-blocks.php';
 final class CorporateBookingConflict extends RuntimeException {}
 function corporateCampaign(): array {
     $q=db()->prepare("SELECT * FROM corporate_campaigns WHERE code='tanseisha' LIMIT 1");
@@ -37,10 +38,14 @@ function corporatePublicationBlockers(array $campaign): array {
         $blockers[]='有効な担当講師を1名以上登録してください';
         return $blockers;
     }
+    corporateScheduleBlocksTable(db());
     $q=db()->prepare('SELECT EXISTS(SELECT 1 FROM corporate_slots s
         JOIN corporate_teachers ct ON ct.campaign_id=s.campaign_id AND ct.teacher_id=s.teacher_id
         JOIN teachers t ON t.id=ct.teacher_id
-        WHERE s.campaign_id=? AND ct.enabled=1 AND t.active=1 AND s.booked_id IS NULL AND s.starts_at>NOW())');
+        WHERE s.campaign_id=? AND ct.enabled=1 AND t.active=1 AND s.booked_id IS NULL AND s.starts_at>NOW()
+          AND NOT EXISTS (SELECT 1 FROM corporate_schedule_blocks bl
+            WHERE bl.campaign_id=s.campaign_id AND bl.teacher_id=s.teacher_id
+              AND bl.starts_at IN (s.starts_at,CAST(DATE(s.starts_at) AS DATETIME))))');
     $q->execute([$campaign['id']]);
     if(!(int)$q->fetchColumn())$blockers[]='担当講師の今後の空き枠を登録してください';
     return $blockers;
@@ -86,10 +91,17 @@ function corporateAvailability(int $campaignId,int $teacherId,string $date): arr
     if($date>='2026-12-28'&&$date<='2027-01-03')return [];
     bookingTeacherAssignments();
     $pdo=db();$menuTeacher=menuTeacherExpression($pdo);
+    corporateScheduleBlocksTable($pdo);
     $now=(new DateTimeImmutable('now',new DateTimeZone('Asia/Tokyo')))->format('Y-m-d H:i:s');
     $q=$pdo->prepare("SELECT s.id,DATE_FORMAT(s.starts_at,'%H:%i') AS time
       FROM corporate_slots s WHERE s.campaign_id=? AND s.teacher_id=? AND DATE(s.starts_at)=?
       AND s.starts_at>? AND s.booked_id IS NULL
+      AND NOT EXISTS (SELECT 1 FROM corporate_schedule_blocks bl
+          WHERE bl.campaign_id=s.campaign_id AND bl.teacher_id=s.teacher_id
+            AND bl.starts_at IN (s.starts_at,CAST(DATE(s.starts_at) AS DATETIME)))
+      AND (SELECT COUNT(*) FROM corporate_slots occupied
+          WHERE occupied.campaign_id=s.campaign_id AND occupied.booked_id IS NOT NULL
+            AND occupied.starts_at<s.ends_at AND occupied.ends_at>s.starts_at)<CAST(? AS UNSIGNED)
       AND NOT EXISTS (
          SELECT 1 FROM bookings b JOIN menus m ON m.id=b.menu_id
          LEFT JOIN booking_teacher_assignments ba ON ba.booking_id=b.id
@@ -99,7 +111,7 @@ function corporateAvailability(int $campaignId,int $teacherId,string $date): arr
              (b.status='pending_payment' AND sp.expires_at>NOW()))
            AND b.starts_at<s.ends_at AND b.ends_at>s.starts_at
        ) ORDER BY s.starts_at");
-    $q->execute([$campaignId,$teacherId,$date,$now]);
+    $q->execute([$campaignId,$teacherId,$date,$now,corporateMeetingCapacity()]);
     return array_values(array_filter($q->fetchAll(PDO::FETCH_ASSOC),
       static fn($r)=>corporateTimeAllowed($date,$r['time'])));
 }
@@ -257,6 +269,7 @@ function corporateRoute(string $action,string $method): void {
         $slotId=(int)($v['slot_id']??0);$teacher=(int)($v['teacher_id']??0);
         bookingTeacherAssignments();
         $pdo=db();$menuTeacher=menuTeacherExpression($pdo);corporateBookingMailTable($pdo);
+        corporateScheduleBlocksTable($pdo);
         bookingLock($pdo);$pdo->beginTransaction();
         try{
             $q=$pdo->prepare('SELECT s.id,s.teacher_id,s.starts_at,s.ends_at,s.booked_id
@@ -270,6 +283,16 @@ function corporateRoute(string $action,string $method): void {
             if($slot['starts_at']<=$now||!corporateTimeAllowed($date,$time)||
                (strtotime($slot['ends_at'])-strtotime($slot['starts_at']))!==3600){
                 throw new CorporateBookingConflict('この時間は受付できません');
+            }
+            $blocks=corporateScheduleBlocks($pdo,(int)$campaign['id'],$teacher);
+            if(corporateSlotIsBlocked($slot['starts_at'],$blocks)){
+                throw new CorporateBookingConflict('この時間は受付を停止しました。別の枠をお選びください');
+            }
+            $occupied=$pdo->prepare('SELECT COUNT(*) FROM corporate_slots
+                WHERE campaign_id=? AND booked_id IS NOT NULL AND starts_at<? AND ends_at>?');
+            $occupied->execute([$campaign['id'],$slot['ends_at'],$slot['starts_at']]);
+            if((int)$occupied->fetchColumn()>=corporateMeetingCapacity()){
+                throw new CorporateBookingConflict('この時間は満席です。別の枠をお選びください');
             }
             // The same instructor may also be assigned to general paid consultations.
             $conflict=$pdo->prepare("SELECT COUNT(*) FROM bookings b JOIN menus m ON m.id=b.menu_id
@@ -348,7 +371,11 @@ function corporateRoute(string $action,string $method): void {
         if($campaign){
           $q=db()->prepare('SELECT teacher_id FROM corporate_teachers WHERE campaign_id=? AND enabled=1');
           $q->execute([$campaign['id']]);$assigned=array_map('intval',$q->fetchAll(PDO::FETCH_COLUMN));
-          $q=db()->prepare('SELECT s.id,s.teacher_id,t.name AS teacher_name,s.starts_at,s.booked_id
+          corporateScheduleBlocksTable(db());
+          $q=db()->prepare('SELECT s.id,s.teacher_id,t.name AS teacher_name,s.starts_at,s.booked_id,
+             EXISTS (SELECT 1 FROM corporate_schedule_blocks bl
+               WHERE bl.campaign_id=s.campaign_id AND bl.teacher_id=s.teacher_id
+                 AND bl.starts_at IN (s.starts_at,CAST(DATE(s.starts_at) AS DATETIME))) AS blocked
              FROM corporate_slots s JOIN teachers t ON t.id=s.teacher_id WHERE s.campaign_id=? ORDER BY s.starts_at,t.name');
           $q->execute([$campaign['id']]);$slots=$q->fetchAll();
           $bookings=corporateBookingRows((int)$campaign['id']);

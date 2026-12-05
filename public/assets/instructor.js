@@ -1,116 +1,244 @@
 'use strict';
-(()=>{
-const $=id=>document.getElementById(id);
-const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let csrf='';
-let monthCursor='2026-12';
-let currentSlots=[];
-function jpToday(){
- return new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
-}
-function renderCalendar(){
- const monthEl=$('teacherCalendarMonth'),grid=$('teacherCalendarGrid');
- if(!monthEl||!grid)return;
- const [y,m]=monthCursor.split('-').map(Number);
- const first=new Date(Date.UTC(y,m-1,1,12));
- const days=new Date(Date.UTC(y,m,0,12)).getUTCDate();
- const offset=first.getUTCDay();
- monthEl.textContent=y+'年'+m+'月';
- let html=['日','月','火','水','木','金','土'].map(x=>'<div class="teacher-day-head">'+x+'</div>').join('');
- for(let i=0;i<offset;i++)html+='<div aria-hidden="true"></div>';
- const today=jpToday();
- const selected=$('teacherSlotForm')?.elements.date?.value||'';
- for(let n=1;n<=days;n++){
-   const date=monthCursor+'-'+String(n).padStart(2,'0');
-   const booked=currentSlots.filter(x=>x.starts_at.startsWith(date)&&x.state!=='空き').length;
-   const open=currentSlots.filter(x=>x.starts_at.startsWith(date)&&x.state==='空き').length;
-   const disabled=date<'2026-12-20'||date>'2027-02-28'||
-      (date>='2026-12-28'&&date<='2027-01-03')||date<today;
-   html+='<button type="button" class="teacher-cal-day'+(date===selected?' selected':'')+'" data-day="'+date+'"'+(disabled?' disabled':'')+'>'+
-     '<strong>'+n+'</strong><span>空き '+open+(booked?' / 予約 '+booked:'')+'</span></button>';
- }
- grid.innerHTML=html;
- grid.querySelectorAll('[data-day]').forEach(b=>b.onclick=()=>{
-   $('teacherSlotForm').elements.date.value=b.dataset.day;
-   renderCalendar();
- });
- const min='2026-12',max='2027-02';
- $('teacherCalendarPrev').disabled=monthCursor<=min;
- $('teacherCalendarNext').disabled=monthCursor>=max;
-}
-function moveMonth(by){
- const [y,m]=monthCursor.split('-').map(Number);
- const next=new Date(Date.UTC(y,m-1+by,1,12));
- monthCursor=next.getUTCFullYear()+'-'+String(next.getUTCMonth()+1).padStart(2,'0');
- renderCalendar();
-}
-$('teacherCalendarPrev').onclick=()=>moveMonth(-1);
-$('teacherCalendarNext').onclick=()=>moveMonth(1);
-$('teacherSlotForm').elements.date.addEventListener('change',e=>{
- if(e.target.value)monthCursor=e.target.value.slice(0,7);
- renderCalendar();
-});
 
-async function api(action,data=null){
- const options=data===null?{credentials:'same-origin'}:{method:'POST',credentials:'same-origin',
-   headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify(data)};
- const r=await fetch('/?action='+encodeURIComponent(action),options);
- const x=await r.json();
- if(!r.ok)throw Error(x.error||'操作に失敗しました');
- return x;
-}
-async function refresh(){
- const data=await api('instructorMySlots');
- $('teacherLoginArea').hidden=true;$('teacherScheduleArea').hidden=false;
- $('teacherWelcome').textContent=data.teacher.name+'先生';
- const form=$('teacherSlotForm');form.querySelector('button').disabled=!data.assigned;
- if(!data.assigned)$('teacherSlotStatus').textContent='企業案件の担当講師に登録されていません。管理者にご確認ください。';
- const slots=data.slots||[];
- currentSlots=slots;
- const currentMonth=jpToday().slice(0,7);
- if(currentMonth>'2026-12' && currentMonth<='2027-02' && monthCursor==='2026-12')
-   monthCursor=currentMonth;
- if(!monthCursor || monthCursor<'2026-12' || monthCursor>'2027-02')monthCursor='2026-12';
- renderCalendar();
- $('teacherSlots').innerHTML=slots.length?'<div class="slot-table"><table><thead><tr><th>日時</th><th>状態</th><th>操作</th></tr></thead><tbody>'+
- slots.map(s=>'<tr><td>'+esc(s.starts_at.slice(0,16))+'</td><td>'+esc(s.state)+'</td><td>'+
- (s.state==='空き'?'<button type="button" class="secondary" data-delete="'+Number(s.id)+'">削除</button>':'予約済みのため変更不可')+
- '</td></tr>').join('')+'</tbody></table></div>':'<p>登録済みの予約枠はありません。</p>';
- $('teacherSlots').querySelectorAll('[data-delete]').forEach(b=>b.onclick=async()=>{
-   if(!confirm('この空き枠を削除しますか？'))return;
-   try{await api('instructorSlotDelete',{id:Number(b.dataset.delete)});await refresh();}
-   catch(e){$('teacherSlotStatus').textContent=e.message;}
- });
-}
-$('teacherLoginForm').onsubmit=async e=>{
- e.preventDefault();const button=e.target.querySelector('button');button.disabled=true;
- $('teacherLoginStatus').textContent='';
- try{await api('instructorLogin',Object.fromEntries(new FormData(e.target)));e.target.reset();await refresh();}
- catch(err){$('teacherLoginStatus').textContent=err.message;}
- finally{button.disabled=false;}
-};
-$('teacherSlotForm').onsubmit=async e=>{
- e.preventDefault();const button=e.target.querySelector('button');button.disabled=true;
- $('teacherSlotStatus').textContent='';
- try{await api('instructorSlotAdd',Object.fromEntries(new FormData(e.target)));await refresh();$('teacherSlotStatus').textContent='空き枠を登録しました。';}
- catch(err){$('teacherSlotStatus').textContent=err.message;}
- finally{button.disabled=false;}
-};
-$('teacherBatchForm').onsubmit=async e=>{
- e.preventDefault();const form=e.target;
- const button=form.querySelector('button[type=submit]');button.disabled=true;
- const status=$('teacherBatchStatus');status.textContent='';
- const v=Object.fromEntries(new FormData(form));
- v.days=[...form.querySelectorAll('input[name=days]:checked')].map(x=>Number(x.value));
- v.hours=[...form.querySelectorAll('input[name=hours]:checked')].map(x=>Number(x.value));
- if(!v.days.length||!v.hours.length){status.textContent='曜日と開始時間を選択してください';button.disabled=false;return;}
- try{const r=await api('instructorSlotBatch',v);await refresh();status.textContent='新しく'+r.created+'件の空き枠を登録しました。';}
- catch(err){status.textContent=err.message;}
- finally{button.disabled=false;}
-};
-$('teacherLogout').onclick=async()=>{await api('instructorLogout',{});location.reload();};
-(async()=>{
- try{const config=await api('config');csrf=config.csrf;await refresh();}
- catch(e){$('teacherLoginArea').hidden=false;$('teacherScheduleArea').hidden=true;}
-})();
+(() => {
+    const $ = id => document.getElementById(id);
+    const grid = $('teacherCalendarGrid');
+    const editor = $('teacherDayEditor');
+    const timeChoices = $('teacherTimeChoices');
+    const dayToggle = $('teacherDayToggle');
+    const batch = $('teacherBatchForm');
+    const status = $('teacherSlotStatus');
+    const dateFormat = new Intl.DateTimeFormat('ja-JP', {
+        timeZone: 'Asia/Tokyo', month: 'long', day: 'numeric', weekday: 'short',
+    });
+
+    let csrf = '';
+    let month = '';
+    let selected = '';
+    let now = '';
+    let plan = {};
+    let dates = [];
+    let slots = new Map();
+    let blocks = new Set();
+    let saving = false;
+
+    const stamp = (date, time) => date + ' ' + time + ':00';
+    const blockedDay = date => blocks.has(stamp(date, '00:00'));
+    const labelDate = date => dateFormat.format(new Date(date + 'T12:00:00+09:00'));
+    const dayTimes = date => (plan[date] || []).filter(slot => stamp(date, slot.time) > now);
+
+    function slotState(date, time) {
+        const key = stamp(date, time);
+        if (slots.get(key)?.state === '予約済み') return 'booked';
+        if (blockedDay(date) || blocks.has(key)) return 'paused';
+        return slots.has(key) ? 'open' : 'new';
+    }
+
+    function renderCalendar() {
+        const [year, number] = month.split('-').map(Number);
+        const offset = new Date(Date.UTC(year, number - 1, 1)).getUTCDay();
+        const last = new Date(Date.UTC(year, number, 0)).getUTCDate();
+        $('teacherCalendarMonth').textContent = year + '年' + number + '月';
+        let html = [...'日月火水木金土'].map(day => '<div class="teacher-day-head">' + day + '</div>').join('');
+        html += '<div aria-hidden="true"></div>'.repeat(offset);
+
+        for (let day = 1; day <= last; day++) {
+            const date = month + '-' + String(day).padStart(2, '0');
+            const times = dayTimes(date);
+            const states = times.map(slot => slotState(date, slot.time));
+            const open = states.filter(state => state === 'open').length;
+            const booked = states.filter(state => state === 'booked').length;
+            const paused = blockedDay(date);
+            const summary = [paused ? '停止中' : open ? '空き ' + open : '', booked ? '予約 ' + booked : '']
+                .filter(Boolean).join(' / ');
+            html += '<button type="button" class="teacher-cal-day" data-day="' + date + '" aria-label="' +
+                labelDate(date) + (summary ? ' ' + summary : '') + '" aria-pressed="' + (date === selected) + '"' +
+                (paused ? ' data-paused' : '') + (times.length ? '' : ' disabled') +
+                '><strong>' + day + '</strong><span>' + summary + '</span></button>';
+        }
+
+        grid.innerHTML = html;
+        $('teacherCalendarPrev').disabled = month <= dates[0].slice(0, 7);
+        $('teacherCalendarNext').disabled = month >= dates.at(-1).slice(0, 7);
+    }
+
+    function renderDay() {
+        const times = dayTimes(selected);
+        editor.hidden = !times.length;
+        if (editor.hidden) return;
+
+        const paused = blockedDay(selected);
+        $('teacherSelectedDate').textContent = labelDate(selected);
+        dayToggle.textContent = paused ? 'この日の受付を再開' : 'この日の受付を止める';
+        dayToggle.dataset.open = String(paused);
+        dayToggle.disabled = saving;
+        $('teacherDayHint').textContent = paused
+            ? 'この日は受付を停止中です。確定済みの予約は残っています。'
+            : '時間を押すと、空き枠の追加・停止・再開ができます。';
+
+        const labels = {booked: '予約済み', paused: '停止中', open: '受付中', new: '未登録'};
+        const actions = {booked: '予約済み', paused: '受付を再開', open: '受付を停止', new: '空き枠を追加'};
+        timeChoices.innerHTML = times.map(({time}) => {
+            const state = slotState(selected, time);
+            const unavailable = saving || state === 'booked' || paused;
+            return '<button type="button" class="teacher-time" data-time="' + time + '" data-state="' + state +
+                '" data-open="' + (state !== 'open') + '" aria-label="' + time + ' ' +
+                (paused ? labels[state] : actions[state]) + '"' + (unavailable ? ' disabled' : '') +
+                '><strong>' + time + '</strong><span>' + labels[state] + '</span></button>';
+        }).join('');
+    }
+
+    function moveMonth(by) {
+        const [year, number] = month.split('-').map(Number);
+        const next = new Date(Date.UTC(year, number - 1 + by, 1));
+        month = next.toISOString().slice(0, 7);
+        selected = dates.find(date => date.startsWith(month)) || '';
+        status.textContent = '';
+        renderCalendar();
+        renderDay();
+    }
+
+    async function api(action, data = null) {
+        const options = {credentials: 'same-origin', cache: 'no-store'};
+        if (data !== null) {
+            options.method = 'POST';
+            options.headers = {'Content-Type': 'application/json', 'X-CSRF-Token': csrf};
+            options.body = JSON.stringify(data);
+        }
+        const response = await fetch('/?action=' + encodeURIComponent(action), options);
+        const body = await response.json();
+        if (!response.ok) throw Error(body.error || '操作に失敗しました');
+        return body;
+    }
+
+    async function refresh() {
+        const data = await api('instructorMySlots');
+        $('teacherWelcome').textContent = data.teacher.name + '先生';
+        $('teacherLoginArea').hidden = true;
+        $('teacherScheduleArea').hidden = false;
+        now = data.now;
+        plan = data.slot_times;
+        dates = Object.keys(plan).filter(date => dayTimes(date).length > 0);
+        slots = new Map(data.slots.map(slot => [slot.starts_at, slot]));
+        blocks = new Set(data.blocks);
+
+        const notice = $('teacherScheduleNotice');
+        const controls = $('teacherScheduleControls');
+        controls.hidden = !data.assigned || !dates.length;
+        notice.hidden = !controls.hidden;
+        if (controls.hidden) {
+            notice.textContent = data.assigned ? '現在、設定できる日程はありません。' :
+                '丹青社の担当講師に登録されていません。事務局にご確認ください。';
+            return;
+        }
+
+        const first = dates[0];
+        const last = dates.at(-1);
+        if (!month || month < first.slice(0, 7) || month > last.slice(0, 7)) month = first.slice(0, 7);
+        if (!dates.includes(selected)) selected = dates.find(date => date.startsWith(month)) || '';
+        for (const [name, fallback] of [['from', first], ['until', last]]) {
+            const input = batch.elements[name];
+            input.min = first;
+            input.max = last;
+            if (!input.value || input.value < first || input.value > last) input.value = fallback;
+        }
+        renderCalendar();
+        renderDay();
+    }
+
+    async function saveTime(time, open) {
+        if (saving || !selected) return;
+        saving = true;
+        status.textContent = '';
+        renderDay();
+        try {
+            await api('instructorScheduleSet', {date: selected, time, open});
+            await refresh();
+            status.textContent = open ? '受付できるようにしました。' : '受付を停止しました。';
+        } catch (err) {
+            status.textContent = err.message;
+        } finally {
+            saving = false;
+            renderDay();
+            if (time) timeChoices.querySelector('[data-time="' + time + '"]')?.focus();
+            else dayToggle.focus();
+        }
+    }
+
+    $('teacherCalendarPrev').onclick = () => moveMonth(-1);
+    $('teacherCalendarNext').onclick = () => moveMonth(1);
+    grid.onclick = event => {
+        const button = event.target.closest('[data-day]');
+        if (!button || button.disabled) return;
+        selected = button.dataset.day;
+        status.textContent = '';
+        renderCalendar();
+        renderDay();
+        grid.querySelector('[aria-pressed="true"]')?.focus();
+    };
+    timeChoices.onclick = event => {
+        const button = event.target.closest('[data-time]');
+        if (button && !button.disabled) saveTime(button.dataset.time, button.dataset.open === 'true');
+    };
+    dayToggle.onclick = () => saveTime('', dayToggle.dataset.open === 'true');
+
+    $('teacherLoginForm').onsubmit = async event => {
+        event.preventDefault();
+        const form = event.target;
+        const button = form.querySelector('button');
+        button.disabled = true;
+        $('teacherLoginStatus').textContent = '';
+        try {
+            await api('instructorLogin', Object.fromEntries(new FormData(form)));
+            form.reset();
+            await refresh();
+        } catch (err) {
+            $('teacherLoginStatus').textContent = err.message;
+        } finally {
+            button.disabled = false;
+        }
+    };
+
+    batch.onsubmit = async event => {
+        event.preventDefault();
+        const button = batch.querySelector('button[type=submit]');
+        const message = $('teacherBatchStatus');
+        const values = new FormData(batch);
+        const days = values.getAll('days').map(Number);
+        const hours = values.getAll('hours').map(Number);
+        if (!days.length || !hours.length) {
+            message.textContent = '曜日と開始時間を選択してください。';
+            return;
+        }
+        button.disabled = true;
+        message.textContent = '';
+        try {
+            const result = await api('instructorSlotBatch', {
+                from: values.get('from'), until: values.get('until'), days, hours,
+            });
+            await refresh();
+            message.textContent = result.created + '件の空き枠を追加しました。' +
+                (result.blocked ? '受付停止中の' + result.blocked + '件は追加対象外です。' : '');
+        } catch (err) {
+            message.textContent = err.message;
+        } finally {
+            button.disabled = false;
+        }
+    };
+
+    $('teacherLogout').onclick = async () => {
+        await api('instructorLogout', {});
+        location.reload();
+    };
+
+    (async () => {
+        try {
+            const config = await api('config');
+            csrf = config.csrf;
+            await refresh();
+        } catch {
+            $('teacherLoginArea').hidden = false;
+            $('teacherScheduleArea').hidden = true;
+        }
+    })();
 })();

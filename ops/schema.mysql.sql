@@ -198,6 +198,12 @@ CREATE TABLE IF NOT EXISTS corporate_slots (
  FOREIGN KEY(campaign_id) REFERENCES corporate_campaigns(id),
  FOREIGN KEY(teacher_id) REFERENCES teachers(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS corporate_schedule_blocks (
+ campaign_id BIGINT UNSIGNED NOT NULL,teacher_id BIGINT UNSIGNED NOT NULL,
+ starts_at DATETIME NOT NULL,PRIMARY KEY(campaign_id,teacher_id,starts_at),
+ FOREIGN KEY(campaign_id) REFERENCES corporate_campaigns(id),
+ FOREIGN KEY(teacher_id) REFERENCES teachers(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE TABLE IF NOT EXISTS corporate_customers (
  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,campaign_id BIGINT UNSIGNED NOT NULL,
  email VARCHAR(254) NOT NULL,name VARCHAR(100) NOT NULL,

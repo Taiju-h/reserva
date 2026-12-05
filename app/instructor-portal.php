@@ -17,17 +17,73 @@ function instructorRequire(): array {
     if(!$teacher)fail('先生のログインが必要です',401);
     return $teacher;
 }
-function instructorSlots(int $teacherId): array {
-    $campaign=corporateCampaign();
-    if(!$campaign)return [];
+function instructorSlots(int $campaignId,int $teacherId): array {
     $q=db()->prepare('SELECT s.id,s.starts_at,s.ends_at,
        IF(s.booked_id IS NULL,"空き","予約済み") AS state
        FROM corporate_slots s JOIN corporate_teachers ct ON ct.campaign_id=s.campaign_id
           AND ct.teacher_id=s.teacher_id AND ct.enabled=1
        WHERE s.campaign_id=? AND s.teacher_id=? AND s.starts_at>=NOW()
        ORDER BY s.starts_at LIMIT 1200');
-    $q->execute([(int)$campaign['id'],$teacherId]);
+    $q->execute([$campaignId,$teacherId]);
     return $q->fetchAll(PDO::FETCH_ASSOC);
+}
+function instructorAssigned(array $campaign,int $teacherId): bool {
+    if(!$campaign)return false;
+    $q=db()->prepare('SELECT 1 FROM corporate_teachers WHERE campaign_id=? AND teacher_id=? AND enabled=1');
+    $q->execute([$campaign['id'],$teacherId]);
+    return (bool)$q->fetchColumn();
+}
+function instructorScheduleSet(int $campaignId,int $teacherId,string $date,string $time,bool $open,bool $newOnly=false): int {
+    $pdo=db();
+    corporateScheduleBlocksTable($pdo);
+    $start=$date.' '.($time===''?'00:00':$time).':00';
+    $created=0;
+    bookingLock($pdo);
+    try{
+        $pdo->beginTransaction();
+        if($time!==''){
+            $q=$pdo->prepare('SELECT booked_id FROM corporate_slots
+                WHERE campaign_id=? AND teacher_id=? AND starts_at=? FOR UPDATE');
+            $q->execute([$campaignId,$teacherId,$start]);
+            $slot=$q->fetch();
+            if($slot&&$slot['booked_id']!==null){
+                throw new CorporateBookingConflict('予約済みの枠は変更できません');
+            }
+            if($open){
+                $blocks=corporateScheduleBlocks($pdo,$campaignId,$teacherId);
+                if(isset($blocks[$date.' 00:00:00'])){
+                    throw new CorporateBookingConflict('この日の受付停止を解除してから追加してください');
+                }
+                if($newOnly&&$slot&&!isset($blocks[$start])){
+                    throw new CorporateBookingConflict('登録済みの枠と重複しています');
+                }
+                if(!$slot){
+                    $end=(new DateTimeImmutable($start,new DateTimeZone('Asia/Tokyo')))->modify('+1 hour')->format('Y-m-d H:i:s');
+                    $overlap=$pdo->prepare('SELECT 1 FROM corporate_slots
+                        WHERE teacher_id=? AND starts_at<? AND ends_at>? LIMIT 1');
+                    $overlap->execute([$teacherId,$end,$start]);
+                    if($overlap->fetchColumn()){
+                        throw new CorporateBookingConflict('登録済みの枠と重複しています');
+                    }
+                    $q=$pdo->prepare('INSERT INTO corporate_slots(campaign_id,teacher_id,starts_at,ends_at)
+                        VALUES(?,?,?,?) ON DUPLICATE KEY UPDATE id=id');
+                    $q->execute([$campaignId,$teacherId,$start,$end]);
+                    $created=$q->rowCount();
+                }
+            }
+        }
+        $sql=$open?'DELETE FROM corporate_schedule_blocks WHERE campaign_id=? AND teacher_id=? AND starts_at=?':
+            'INSERT INTO corporate_schedule_blocks(campaign_id,teacher_id,starts_at) VALUES(?,?,?)
+                ON DUPLICATE KEY UPDATE starts_at=VALUES(starts_at)';
+        $pdo->prepare($sql)->execute([$campaignId,$teacherId,$start]);
+        $pdo->commit();
+    }catch(Throwable $e){
+        if($pdo->inTransaction())$pdo->rollBack();
+        throw $e;
+    }finally{
+        bookingUnlock($pdo);
+    }
+    return $created;
 }
 function instructorRoute(string $action,string $method): void {
     if($action==='instructorAccountSave' && $method==='POST'){
@@ -100,73 +156,85 @@ function instructorRoute(string $action,string $method): void {
     if($action==='instructorMySlots' && $method==='GET'){
         $teacher=instructorRequire();
         $campaign=corporateCampaign();
-        $assigned=false;
-        if($campaign){
-            $q=db()->prepare('SELECT COUNT(*) FROM corporate_teachers
-              WHERE campaign_id=? AND teacher_id=? AND enabled=1');
-            $q->execute([$campaign['id'],$teacher['teacher_id']]);$assigned=(bool)$q->fetchColumn();
+        $teacherId=(int)$teacher['teacher_id'];
+        $assigned=instructorAssigned($campaign,$teacherId);
+        $slots=[];$blocks=[];
+        if($assigned){
+            $pdo=db();corporateScheduleBlocksTable($pdo);
+            $slots=instructorSlots((int)$campaign['id'],$teacherId);
+            $blocks=array_keys(corporateScheduleBlocks($pdo,(int)$campaign['id'],$teacherId));
         }
-        jsonOut(['teacher'=>['name'=>$teacher['name'],'id'=>(int)$teacher['teacher_id']],
-          'assigned'=>$assigned,'slots'=>$assigned?instructorSlots((int)$teacher['teacher_id']):[]]);
+        $now=new DateTimeImmutable('now',new DateTimeZone('Asia/Tokyo'));
+        jsonOut(['teacher'=>['name'=>$teacher['name'],'id'=>$teacherId],
+            'assigned'=>$assigned,'slots'=>$slots,'blocks'=>$blocks,'now'=>$now->format('Y-m-d H:i:s'),
+            'slot_times'=>$assigned?corporateSlotTimes($campaign['starts_on'],$campaign['ends_on']):[]]);
     }
-    if($action==='instructorSlotAdd' && $method==='POST'){
+    if(in_array($action,['instructorScheduleSet','instructorSlotAdd'],true) && $method==='POST'){
         $teacher=instructorRequire();checkCsrf();$v=body();
         $campaign=corporateCampaign();if(!$campaign)fail('案件がまだ登録されていません',404);
-        $q=db()->prepare('SELECT COUNT(*) FROM corporate_teachers
-            WHERE campaign_id=? AND teacher_id=? AND enabled=1');
-        $q->execute([$campaign['id'],$teacher['teacher_id']]);
-        if(!$q->fetchColumn())fail('この案件の担当講師に指定されていません',403);
-        $date=(string)($v['date']??'');$time=(string)($v['time']??'');
-        if(!dateValid($date)||!corporateTimeAllowed($date,$time))fail('この日時は受付対象外です');
-        $tz=new DateTimeZone('Asia/Tokyo');
-        $start=new DateTimeImmutable($date.' '.$time,$tz);
-        if($start<=new DateTimeImmutable('now',$tz))fail('過去の日時には登録できません');
-        $end=$start->modify('+60 minutes');
-        $q=db()->prepare('SELECT COUNT(*) FROM corporate_slots WHERE teacher_id=? AND starts_at<? AND ends_at>?');
-        $q->execute([$teacher['teacher_id'],$end->format('Y-m-d H:i:s'),$start->format('Y-m-d H:i:s')]);
-        if((int)$q->fetchColumn()>0)fail('登録済みの枠と重複しています',409);
-        $pdo=db();
-        $q=$pdo->prepare('INSERT IGNORE INTO corporate_slots(campaign_id,teacher_id,starts_at,ends_at)
-            VALUES(?,?,?,?)');
-        $q->execute([$campaign['id'],$teacher['teacher_id'],
-          $start->format('Y-m-d H:i:s'),$end->format('Y-m-d H:i:s')]);
-        jsonOut(['ok'=>true,'created'=>$q->rowCount()]);
+        $teacherId=(int)$teacher['teacher_id'];
+        if(!instructorAssigned($campaign,$teacherId))fail('この案件の担当講師に指定されていません',403);
+        $newOnly=$action==='instructorSlotAdd';
+        $date=$v['date']??'';$time=$v['time']??'';
+        $open=$newOnly?true:($v['open']??null);
+        if(!is_string($date)||!preg_match('/^\d{4}-\d{2}-\d{2}$/D',$date)||
+           !is_string($time)||!is_bool($open)||($newOnly&&$time==='')||
+           !corporateTimeAllowed($date,$time===''?'18:00':$time)||
+           $date<$campaign['starts_on']||$date>$campaign['ends_on'])fail('この日時は受付対象外です');
+        $now=new DateTimeImmutable('now',new DateTimeZone('Asia/Tokyo'));
+        if($date<$now->format('Y-m-d')||($time!==''&&$date.' '.$time.':00'<=$now->format('Y-m-d H:i:s'))){
+            fail('過去の日時は変更できません');
+        }
+        try{
+            $created=instructorScheduleSet((int)$campaign['id'],$teacherId,$date,$time,$open,$newOnly);
+        }catch(CorporateBookingConflict $e){fail($e->getMessage(),409);}
+        jsonOut(['ok'=>true,'created'=>$created]);
     }
     if($action==='instructorSlotBatch' && $method==='POST'){
         $teacher=instructorRequire();checkCsrf();$v=body();
         $campaign=corporateCampaign();if(!$campaign)fail('企業案件が登録されていません',404);
-        $q=db()->prepare('SELECT COUNT(*) FROM corporate_teachers WHERE campaign_id=? AND teacher_id=? AND enabled=1');
-        $q->execute([$campaign['id'],$teacher['teacher_id']]);if(!$q->fetchColumn())fail('この案件の担当講師ではありません',403);
+        $teacherId=(int)$teacher['teacher_id'];
+        if(!instructorAssigned($campaign,$teacherId))fail('この案件の担当講師ではありません',403);
         $from=(string)($v['from']??'');$until=(string)($v['until']??'');
         $hours=$v['hours']??[];$days=$v['days']??[];
         if(!dateValid($from)||!dateValid($until)||$from>$until||
-           $from<'2026-12-20'||$until>'2027-02-28')fail('期間は2026/12/20〜2027/2/28で指定してください');
+           $from<$campaign['starts_on']||$until>$campaign['ends_on'])fail('案件期間内で指定してください');
         if(!is_array($hours)||!is_array($days)||!$hours||!$days)fail('曜日と時間帯を選択してください');
         $hours=array_values(array_unique(array_map('intval',$hours)));
         $days=array_values(array_unique(array_map('intval',$days)));
         foreach($hours as $hour)if($hour<8||$hour>19)fail('時間の指定が不正です');
         foreach($days as $day)if($day<0||$day>6)fail('曜日の指定が不正です');
         $tz=new DateTimeZone('Asia/Tokyo');
-        $start=new DateTimeImmutable($from,$tz);$last=new DateTimeImmutable($until,$tz);
-        $now=new DateTimeImmutable('now',$tz);
-        $insert=db()->prepare('INSERT IGNORE INTO corporate_slots
-          (campaign_id,teacher_id,starts_at,ends_at) VALUES(?,?,?,?)');
-        $added=0;$count=0;
-        foreach(new DatePeriod($start,new DateInterval('P1D'),$last->modify('+1 day')) as $dateObj){
-            if(!in_array((int)$dateObj->format('w'),$days,true))continue;
-            foreach($hours as $hour){
-                $time=sprintf('%02d:00',$hour);$date=$dateObj->format('Y-m-d');
-                if(!corporateTimeAllowed($date,$time))continue;
-                $begin=$dateObj->setTime($hour,0);
-                if($begin<=$now)continue;
-                $end=$begin->modify('+60 minutes');
-                $insert->execute([$campaign['id'],$teacher['teacher_id'],
-                    $begin->format('Y-m-d H:i:s'),$end->format('Y-m-d H:i:s')]);
-                $added+=$insert->rowCount();$count++;
-                if($count>900)fail('一度に登録できる枠数を超えました');
+        $plan=corporateSlotTimes($from,$until,$hours);
+        $now=(new DateTimeImmutable('now',$tz))->format('Y-m-d H:i:s');
+        $pdo=db();corporateScheduleBlocksTable($pdo);
+        $added=0;$count=0;$skipped=0;
+        bookingLock($pdo);
+        try{
+            $pdo->beginTransaction();
+            $blocks=corporateScheduleBlocks($pdo,(int)$campaign['id'],$teacherId);
+            $insert=$pdo->prepare('INSERT INTO corporate_slots(campaign_id,teacher_id,starts_at,ends_at)
+                VALUES(?,?,?,?) ON DUPLICATE KEY UPDATE id=id');
+            foreach($plan as $date=>$times){
+                if(!in_array((int)(new DateTimeImmutable($date,$tz))->format('w'),$days,true))continue;
+                foreach($times as $slot){
+                    $startsAt=$date.' '.$slot['time'].':00';
+                    if($startsAt<=$now)continue;
+                    $count++;
+                    if(corporateSlotIsBlocked($startsAt,$blocks)){$skipped++;continue;}
+                    $endsAt=sprintf('%s %02d:00:00',$date,$slot['id']+1);
+                    $insert->execute([$campaign['id'],$teacherId,$startsAt,$endsAt]);
+                    $added+=$insert->rowCount();
+                }
             }
+            $pdo->commit();
+        }catch(Throwable $e){
+            if($pdo->inTransaction())$pdo->rollBack();
+            throw $e;
+        }finally{
+            bookingUnlock($pdo);
         }
-        jsonOut(['ok'=>true,'created'=>$added,'evaluated'=>$count]);
+        jsonOut(['ok'=>true,'created'=>$added,'evaluated'=>$count,'blocked'=>$skipped]);
     }
     if($action==='instructorSlotDelete' && $method==='POST'){
         $teacher=instructorRequire();checkCsrf();$id=(int)(body()['id']??0);

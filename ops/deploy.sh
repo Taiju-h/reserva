@@ -95,5 +95,8 @@ if timeout 3 bash -c 'exec 3<>/dev/tcp/127.0.0.1/25; IFS= read -r greeting <&3; 
 else
   echo 'Host loopback SMTP: unavailable'
 fi
-docker compose --env-file /dev/null exec -T corporate-calendar php -r \
-  'require "app/corporate-email.php"; echo "Worker sendmail: ".(corporateEmailSendmailAvailable()?"available":"unavailable")."\n";' || true
+docker compose --env-file /dev/null exec -T -u www-data hanamaru php -r '
+  require "app/corporate-email.php";
+  $ready=corporateEmailHostSocket()!==null&&corporateEmailSmtp(["method"=>"sendmail"],[CURLOPT_CUSTOMREQUEST=>"NOOP"]);
+  echo "Application host SMTP: ".($ready?"ready":"unavailable")."\n";
+' || true

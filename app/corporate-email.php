@@ -35,8 +35,15 @@ function corporateEmailConfigValid(array $config): bool {
         (($config['username']==='')===($config['password']===''));
 }
 function corporateEmailSendmailAvailable(): bool {
+    return corporateEmailNativeSendmailAvailable()||corporateEmailHostSocket()!==null;
+}
+function corporateEmailNativeSendmailAvailable(): bool {
     if(!function_exists('mail'))return false;
     return preg_match('/^\s*(\/[^\s]+)(?:\s|$)/',(string)ini_get('sendmail_path'),$match)===1&&is_executable($match[1]);
+}
+function corporateEmailHostSocket(): ?string {
+    $path='/run/hanamaru-mail/smtp.sock';
+    return @filetype($path)==='socket'?$path:null;
 }
 function corporateEmailConfigPath(): string {
     return dirname(__DIR__).'/storage/corporate-mail.json';
@@ -45,10 +52,14 @@ function corporateEmailConfig(): ?array {
     $environment=corporateEmailEnvironmentConfig();
     if(corporateEmailConfigValid($environment))return $environment;
     $path=corporateEmailConfigPath();
-    if(!is_readable($path))return null;
-    $json=file_get_contents($path,false,null,0,3000);
-    $local=is_string($json)?json_decode($json,true):null;
-    return is_array($local)&&corporateEmailConfigValid($local)?$local:null;
+    if(is_readable($path)){
+        $json=file_get_contents($path,false,null,0,3000);
+        $local=is_string($json)?json_decode($json,true):null;
+        if(is_array($local)&&corporateEmailConfigValid($local))return $local;
+    }
+    $from=getenv('HANAMARU_HOST_MAIL_FROM');
+    return corporateEmailHostSocket()!==null&&filter_var($from,FILTER_VALIDATE_EMAIL)
+        ?['method'=>'sendmail','from'=>$from]:null;
 }
 function corporateEmailVerified(array $campaign,string $email): bool {
     return !corporateEmailVerificationRequired() ||
@@ -58,13 +69,21 @@ function corporateEmailVerified(array $campaign,string $email): bool {
        (int)($_SESSION['corporate_email_verified_until']??0)>=time());
 }
 function corporateEmailSmtp(array $config,array $request): bool {
-    $scheme=$config['encryption']==='tls'?'smtps':'smtp';
-    $ch=curl_init($scheme.'://'.$config['host'].':'.(int)$config['port']);
+    $options=[CURLOPT_CONNECTTIMEOUT=>5,CURLOPT_TIMEOUT=>12,CURLOPT_RETURNTRANSFER=>true];
+    if($config['method']==='sendmail'){
+        $socket=corporateEmailHostSocket();
+        if($socket===null)return false;
+        $url='smtp://localhost';
+        $options+=[CURLOPT_UNIX_SOCKET_PATH=>$socket,CURLOPT_PROXY=>''];
+    }else{
+        $scheme=$config['encryption']==='tls'?'smtps':'smtp';
+        $url=$scheme.'://'.$config['host'].':'.(int)$config['port'];
+        $options+=[CURLOPT_USE_SSL=>CURLUSESSL_ALL,CURLOPT_SSL_VERIFYPEER=>true,CURLOPT_SSL_VERIFYHOST=>2];
+        if($config['username']!=='')$options+=[CURLOPT_USERNAME=>$config['username'],CURLOPT_PASSWORD=>$config['password']];
+    }
+    $ch=curl_init($url);
     if($ch===false)return false;
     try{
-        $options=[CURLOPT_USE_SSL=>CURLUSESSL_ALL,CURLOPT_SSL_VERIFYPEER=>true,CURLOPT_SSL_VERIFYHOST=>2,
-            CURLOPT_CONNECTTIMEOUT=>5,CURLOPT_TIMEOUT=>12,CURLOPT_RETURNTRANSFER=>true];
-        if($config['username']!=='')$options+=[CURLOPT_USERNAME=>$config['username'],CURLOPT_PASSWORD=>$config['password']];
         return curl_setopt_array($ch,$options+$request)&&curl_exec($ch)!==false;
     }finally{curl_close($ch);}
 }
@@ -75,7 +94,9 @@ function corporateEmailDeliver(string $address,string $subject,string $message):
     $subject=mb_encode_mimeheader(str_replace(["\r","\n"],' ',$subject),'UTF-8','B',"\r\n");
     $body=chunk_split(base64_encode($message),76,"\r\n");
     $headers=['From'=>$from,'MIME-Version'=>'1.0','Content-Type'=>'text/plain; charset=UTF-8','Content-Transfer-Encoding'=>'base64'];
-    if($config['method']==='sendmail')return mail($address,$subject,$body,$headers,'-f'.escapeshellarg($from));
+    if($config['method']==='sendmail'&&corporateEmailNativeSendmailAvailable()){
+        return mail($address,$subject,$body,$headers,'-f'.escapeshellarg($from));
+    }
 
     $headers+=['To'=>$address,'Subject'=>$subject,'Date'=>gmdate(DATE_RFC2822),
         'Message-ID'=>'<'.bin2hex(random_bytes(16)).'@'.substr(strrchr($from,'@'),1).'>'];

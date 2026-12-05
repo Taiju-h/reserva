@@ -6,9 +6,12 @@ services:
     restart: unless-stopped
     ports:
       - "127.0.0.1:18081:80"
+    environment:
+      HANAMARU_HOST_MAIL_FROM: info@uzero.style
     volumes:
       - ./:/var/www/html:ro
       - ./storage:/var/www/html/storage:rw
+      - mail-relay:/run/hanamaru-mail:ro
     depends_on:
       mysql:
         condition: service_healthy
@@ -26,12 +29,33 @@ services:
       dockerfile: Dockerfile
     command: ["/bin/sh", "-c", "while true; do php ops/sync-corporate-calendar.php; sleep 20; done"]
     restart: unless-stopped
+    environment:
+      HANAMARU_HOST_MAIL_FROM: info@uzero.style
     volumes:
       - ./:/var/www/html:ro
       - ./storage:/var/www/html/storage:ro
+      - mail-relay:/run/hanamaru-mail:ro
     depends_on:
       mysql:
         condition: service_healthy
+    security_opt:
+      - no-new-privileges:true
+
+  host-mail:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    network_mode: host
+    command:
+      - socat
+      - "-T"
+      - "20"
+      - UNIX-LISTEN:/run/hanamaru-mail/smtp.sock,fork,unlink-early,mode=0660,user=www-data,group=www-data
+      - TCP:127.0.0.1:25,connect-timeout=4
+    restart: unless-stopped
+    read_only: true
+    volumes:
+      - mail-relay:/run/hanamaru-mail:rw
     security_opt:
       - no-new-privileges:true
 
@@ -57,3 +81,4 @@ services:
 
 volumes:
   mysql-data:
+  mail-relay:

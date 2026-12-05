@@ -82,3 +82,13 @@ if not isinstance(data.get("menus"),list) or not isinstance(data.get("settings")
 PY
 echo "DEPLOY SUCCESS: $PREVIOUS -> $TARGET"
 echo "MySQL backup: ${BACKUP:-none}"
+if command -v sendmail >/dev/null 2>&1; then
+  echo 'Host sendmail: available'
+else
+  echo 'Host sendmail: unavailable'
+fi
+if command -v postconf >/dev/null 2>&1 && [[ -n "$(postconf -h relayhost 2>/dev/null || true)" ]]; then
+  echo 'Host Postfix relay: configured'
+fi
+docker compose --env-file /dev/null exec -T corporate-calendar php -r \
+  'require "app/corporate-email.php"; echo "Worker sendmail: ".(corporateEmailSendmailAvailable()?"available":"unavailable")."\n";' || true

@@ -52,7 +52,7 @@ sudo bash ops/diagnose-ssl.sh
 - `corporate_customers` を `(campaign_id,email)` で一意管理し、予約と `customer_id` を紐付け
 - その後は先生10名から希望を選び、先生本人が登録した空き枠だけを予約する
 - **重要：現状はメール送信・本人確認が未実装**。`email_verified_at` は NULL のまま。本人確認済みと表示したり、メールアドレスだけで本人の予約履歴を開かせたりしない
-- 確認メール・本人確認コードを本番で使用する場合はSMTP/Mailgun等の送信基盤の設定とテストが必要
+- 確認メール・本人確認コードを本番で使用する場合は、サーバー標準送信またはSMTPを設定し、配信をテストする。
 
 ## マイグレーション
 更新済み `ops/migrate-corporate-bookings.php` は `teacher_logins`、`corporate_customers` を作成し、既存 `corporate_bookings` へ `customer_id` を追加する。繰り返し実行可能。
@@ -98,8 +98,8 @@ docker compose --env-file /dev/null exec -T hanamaru php -l /var/www/html/public
 ### 利用者のメールアドレス確認
 - `CORPORATE_EMAIL_VERIFICATION=off` が既定。**この状態ではメールアドレスは本人認証ではない**。
 - `required` にすると、個人情報入力後、先生選択前に6桁のメール確認コードの送信・照合が必要。
-- 送信には `CORPORATE_MAILGUN_DOMAIN`、`CORPORATE_MAILGUN_API_KEY`、`CORPORATE_MAIL_FROM` が必要。
-- EUリージョンの場合 `CORPORATE_MAILGUN_REGION=eu`。コードは10分有効、試行5回、同一セッションで再送60秒制限。
+- 送信方式と送信元は管理画面の「メールの送信設定」で指定できます。サーバー標準送信はアプリの実行環境に `sendmail` がある場合に使えます。SMTPを使う場合はメール提供元のホスト名・ポート・暗号化方式と、必要に応じて認証情報を設定します。
+- 確認コードは10分有効、試行5回、同一セッションで再送60秒制限。
 - 確認コードの平文はDBに保存しない。予約確定時にも検証済みメールアドレスを再照合。
 - **本番のメール送信と到着は未確認**。初期状態のままユーザーに「本人確認済み」と案内しない。大量アクセスへの対策としてプロキシ側のIPレート制限も追加確認が必要。
 
@@ -127,9 +127,9 @@ docker compose --env-file /dev/null exec -T hanamaru php -l app/instructor-porta
 - 実施済み件数の請求CSVには、相談日・開始時刻・先生・予約ID・単価を出し、氏名とメールアドレスは出力しない。
 - 先生の予約枠一覧を最大1200件に変更し、対象期間の枠が500件で途切れる不具合を回避。
 - HTTPS終端がリバースプロキシの場合でも、`.env` の `APP_URL=https://...` を根拠にセッションCookieの `Secure` フラグを設定。SSL証明書警告そのものの解決は別途必要。
-- `tests/corporate-email-test.php` はメール認証の期限・メール不一致・案件不一致を検証。CIに追加。※実際のMailgun送信を試すものではない。
+- `tests/corporate-email-test.php` はメール認証の期限・メール不一致・案件不一致を検証。実際の配信は別途確認する。
 
 ### 運用上の留意点
-- 予約完了メールの送信成功はMailgun APIでの受理を意味し、受信箱への到達保証ではない。実機試験が必要。
+- 予約完了メールは、送信サーバーによる受理と受信箱への到達をそれぞれ確認する。
 - メール確認 `required` 設定前に、対象者のメールアドレス、送信元ドメインのSPF/DKIM、メール配信プランを確定する。
 - SSL警告、個人情報保護方針、受講者対象条件が未決定のため、本番公開はしない。

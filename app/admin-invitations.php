@@ -67,7 +67,7 @@ function adminInvitationsRoute(string $action,string $method): void {
             "次のリンクから、表示名・ログインID・パスワードを登録してください。\n{$url}\n\n".
             "リンクは発行から48時間有効で、1回だけ使えます。\nお心当たりがない場合は、このメールを破棄してください。\n";
         $mailReady=corporateEmailReady();
-        if($mailReady && corporateEmailDeliver($email,$subject,$message,false))jsonOut(['sent'=>true]);
+        if($mailReady && corporateEmailDeliver($email,$subject,$message))jsonOut(['sent'=>true]);
         jsonOut(['sent'=>false,'mail_ready'=>$mailReady,'draft'=>[
             'email'=>$email,'subject'=>$subject,'message'=>$message,
         ]]);

@@ -2,7 +2,7 @@
 declare(strict_types=1);
 /**
  * Optional email ownership check for corporate attendees.
- * Enable with CORPORATE_EMAIL_VERIFICATION=required plus Mailgun env settings.
+ * Enable with CORPORATE_EMAIL_VERIFICATION=required and a configured mail transport.
  * Does not activate any campaign and does not send mail unless configured.
  */
 function corporateEmailVerificationRequired(): bool {
@@ -12,14 +12,31 @@ function corporateEmailReady(): bool {
     return corporateEmailConfig()!==null;
 }
 function corporateEmailEnvironmentConfig(): array {
-    return ['key'=>setting('CORPORATE_MAILGUN_API_KEY'),'domain'=>setting('CORPORATE_MAILGUN_DOMAIN'),
-        'from'=>setting('CORPORATE_MAIL_FROM'),'region'=>setting('CORPORATE_MAILGUN_REGION','us')];
+    return [
+        'method'=>setting('CORPORATE_MAIL_METHOD','sendmail'),
+        'from'=>setting('CORPORATE_MAIL_FROM'),
+        'host'=>setting('CORPORATE_SMTP_HOST'),
+        'port'=>setting('CORPORATE_SMTP_PORT','587'),
+        'encryption'=>setting('CORPORATE_SMTP_ENCRYPTION','starttls'),
+        'username'=>setting('CORPORATE_SMTP_USERNAME'),
+        'password'=>setting('CORPORATE_SMTP_PASSWORD'),
+    ];
 }
 function corporateEmailConfigValid(array $config): bool {
-    return is_string($config['key']??null)&&preg_match('/^[\x21-\x7e]{1,250}$/D',$config['key'])===1&&
-        is_string($config['domain']??null)&&preg_match('/^[a-z0-9.-]{3,253}$/iD',$config['domain'])===1&&
-        is_string($config['from']??null)&&filter_var($config['from'],FILTER_VALIDATE_EMAIL)!==false&&
-        in_array($config['region']??null,['us','eu'],true);
+    if(!is_string($config['from']??null)||!filter_var($config['from'],FILTER_VALIDATE_EMAIL))return false;
+    if(($config['method']??'')==='sendmail')return corporateEmailSendmailAvailable();
+    return ($config['method']??'')==='smtp'&&
+        is_string($config['host']??null)&&filter_var($config['host'],FILTER_VALIDATE_DOMAIN,FILTER_FLAG_HOSTNAME)!==false&&
+        filter_var($config['port']??null,FILTER_VALIDATE_INT,['options'=>['min_range'=>1,'max_range'=>65535]])!==false&&
+        in_array($config['encryption']??null,['starttls','tls'],true)&&
+        is_string($config['username']??null)&&is_string($config['password']??null)&&
+        strlen($config['username'])<=254&&strlen($config['password'])<=512&&
+        !preg_match('/[\x00-\x1f\x7f]/',$config['username'].$config['password'])&&
+        (($config['username']==='')===($config['password']===''));
+}
+function corporateEmailSendmailAvailable(): bool {
+    if(!function_exists('mail'))return false;
+    return preg_match('/^\s*(\/[^\s]+)(?:\s|$)/',(string)ini_get('sendmail_path'),$match)===1&&is_executable($match[1]);
 }
 function corporateEmailConfigPath(): string {
     return dirname(__DIR__).'/storage/corporate-mail.json';
@@ -40,26 +57,36 @@ function corporateEmailVerified(array $campaign,string $email): bool {
        (string)($_SESSION['corporate_email_verified']??'')===$email &&
        (int)($_SESSION['corporate_email_verified_until']??0)>=time());
 }
-function corporateEmailDeliver(string $address,string $subject,string $message,bool $track=true): bool {
+function corporateEmailDeliver(string $address,string $subject,string $message): bool {
     $config=corporateEmailConfig();
-    if(!$config)return false;
-    $domain=$config['domain'];
-    $region=$config['region']==='eu'?'api.eu.mailgun.net':'api.mailgun.net';
-    $fields=['from'=>$config['from'],'to'=>$address,'subject'=>$subject,'text'=>$message];
-    if(!$track)$fields['o:tracking']='no';
-    $ch=curl_init('https://'.$region.'/v3/'.$domain.'/messages');
-    curl_setopt_array($ch,[
-        CURLOPT_POST=>true,
-        CURLOPT_RETURNTRANSFER=>true,
-        CURLOPT_CONNECTTIMEOUT=>5,
-        CURLOPT_TIMEOUT=>12,
-        CURLOPT_USERPWD=>'api:'.$config['key'],
-        CURLOPT_POSTFIELDS=>http_build_query($fields),
-    ]);
-    $response=curl_exec($ch);
-    $status=(int)curl_getinfo($ch,CURLINFO_HTTP_CODE);
-    curl_close($ch);
-    return $response!==false&&$status>=200&&$status<300;
+    if(!$config||!filter_var($address,FILTER_VALIDATE_EMAIL))return false;
+    $from=$config['from'];
+    $subject=mb_encode_mimeheader(str_replace(["\r","\n"],' ',$subject),'UTF-8','B',"\r\n");
+    $body=chunk_split(base64_encode($message),76,"\r\n");
+    $headers=['From'=>$from,'MIME-Version'=>'1.0','Content-Type'=>'text/plain; charset=UTF-8','Content-Transfer-Encoding'=>'base64'];
+    if($config['method']==='sendmail')return mail($address,$subject,$body,$headers,'-f'.escapeshellarg($from));
+
+    $headers+=['To'=>$address,'Subject'=>$subject,'Date'=>gmdate(DATE_RFC2822),
+        'Message-ID'=>'<'.bin2hex(random_bytes(16)).'@'.substr(strrchr($from,'@'),1).'>'];
+    $data='';
+    foreach($headers as $name=>$value)$data.="{$name}: {$value}\r\n";
+    $data.="\r\n".$body;
+    $stream=fopen('php://temp','w+b');
+    if($stream===false)return false;
+    $scheme=$config['encryption']==='tls'?'smtps':'smtp';
+    $ch=curl_init($scheme.'://'.$config['host'].':'.(int)$config['port']);
+    try{
+        if($ch===false||fwrite($stream,$data)!==strlen($data)||!rewind($stream))return false;
+        $options=[CURLOPT_UPLOAD=>true,CURLOPT_INFILE=>$stream,CURLOPT_INFILESIZE=>strlen($data),
+            CURLOPT_MAIL_FROM=>'<'.$from.'>',CURLOPT_MAIL_RCPT=>['<'.$address.'>'],
+            CURLOPT_USE_SSL=>CURLUSESSL_ALL,CURLOPT_SSL_VERIFYPEER=>true,CURLOPT_SSL_VERIFYHOST=>2,
+            CURLOPT_CONNECTTIMEOUT=>5,CURLOPT_TIMEOUT=>12,CURLOPT_RETURNTRANSFER=>true];
+        if($config['username']!=='')$options+=[CURLOPT_USERNAME=>$config['username'],CURLOPT_PASSWORD=>$config['password']];
+        return curl_setopt_array($ch,$options)&&curl_exec($ch)!==false;
+    }finally{
+        if($ch!==false)curl_close($ch);
+        fclose($stream);
+    }
 }
 function corporateEmailSend(string $address,string $code): bool {
     return corporateEmailDeliver(

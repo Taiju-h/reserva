@@ -83,7 +83,7 @@ function sendQueuedCorporateBookingMail(PDO $pdo,?callable $deliver=null): void 
                     if(in_array($hash,$sent,true))continue;
                     if(microtime(true)>=$deadline){$complete=false;break;}
                     [$subject,$message]=corporateBookingMailMessage($job,$recipient);
-                    if(!$deliver($address,$subject,$message,false)){$complete=false;continue;}
+                    if(!$deliver($address,$subject,$message)){$complete=false;continue;}
                     $sent[]=$hash;
                     $record->execute([json_encode($sent,JSON_THROW_ON_ERROR),...$key]);
                 }
@@ -114,7 +114,9 @@ function corporateBookingMailRoute(string $action,string $method): void {
         $admins=(string)$pdo->query("SELECT `value` FROM settings WHERE `key`='corporate_mail_admin_addresses'")->fetchColumn();
         jsonOut(['teachers'=>corporateBookingMailTeachers($pdo),'admin_addresses'=>$admins,
             'configured'=>$config!==null,'managed_by_env'=>corporateEmailConfigValid(corporateEmailEnvironmentConfig()),
-            'from'=>$config['from']??'','domain'=>$config['domain']??'','region'=>$config['region']??'us',
+            'from'=>$config['from']??'','method'=>$config['method']??'smtp','sendmail_available'=>corporateEmailSendmailAvailable(),
+            'host'=>$config['host']??'','port'=>$config['port']??587,'encryption'=>$config['encryption']??'starttls',
+            'username'=>$config['username']??'','has_password'=>!empty($config['password']),
             'pending'=>(int)$pdo->query('SELECT COUNT(*) FROM corporate_booking_mail WHERE finished_at IS NULL')->fetchColumn()]);
     }
     if($action==='corporateBookingMailRecipientsSave'&&$method==='POST'){
@@ -146,9 +148,17 @@ function corporateBookingMailRoute(string $action,string $method): void {
         if(($_SERVER['HTTPS']??'')!=='on')fail('HTTPSで管理画面を開いてください',409);
         if(corporateEmailConfigValid(corporateEmailEnvironmentConfig()))fail('送信設定はサーバー側で管理されています',409);
         $input=body();$config=[];
-        foreach(['from','domain','region','key'] as $name)$config[$name]=is_string($input[$name]??null)?trim($input[$name]):'';
-        if($config['key']==='')$config['key']=corporateEmailConfig()['key']??'';
-        if(!corporateEmailConfigValid($config))fail('Mailgunの送信元・送信ドメイン・APIキーをご確認ください');
+        foreach(['method','from','host','port','encryption','username'] as $name){
+            $config[$name]=is_string($input[$name]??null)?trim($input[$name]):'';
+        }
+        $config['password']=is_string($input['password']??null)?$input['password']:'';
+        if($config['method']==='smtp'&&$config['password']===''&&$config['username']!==''){
+            $current=corporateEmailConfig();
+            $sameServer=array_intersect_key($config,array_flip(['method','host','port','encryption','username']));
+            if($current&&$sameServer===array_intersect_key($current,$sameServer))$config['password']=$current['password'];
+        }
+        if($config['method']==='sendmail')$config=array_intersect_key($config,['method'=>true,'from'=>true]);
+        if(!corporateEmailConfigValid($config))fail('送信方式・送信元・SMTP設定をご確認ください');
         $file=corporateEmailConfigPath();
         if(!is_writable(dirname($file)))fail('サーバーの送信設定を保存できません',503);
         $temporary=tempnam(dirname($file),'mail-');

@@ -159,6 +159,9 @@ function corporateBookingMailRoute(string $action,string $method): void {
         }
         if($config['method']==='sendmail')$config=array_intersect_key($config,['method'=>true,'from'=>true]);
         if(!corporateEmailConfigValid($config))fail('送信方式・送信元・SMTP設定をご確認ください');
+        if($config['method']==='smtp'&&!corporateEmailSmtp($config,[CURLOPT_CUSTOMREQUEST=>'NOOP'])){
+            fail('SMTPサーバーに接続できません。ホスト名・暗号化方式・認証情報をご確認ください',409);
+        }
         $file=corporateEmailConfigPath();
         if(!is_writable(dirname($file)))fail('サーバーの送信設定を保存できません',503);
         $temporary=tempnam(dirname($file),'mail-');

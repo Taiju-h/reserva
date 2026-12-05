@@ -57,6 +57,17 @@ function corporateEmailVerified(array $campaign,string $email): bool {
        (string)($_SESSION['corporate_email_verified']??'')===$email &&
        (int)($_SESSION['corporate_email_verified_until']??0)>=time());
 }
+function corporateEmailSmtp(array $config,array $request): bool {
+    $scheme=$config['encryption']==='tls'?'smtps':'smtp';
+    $ch=curl_init($scheme.'://'.$config['host'].':'.(int)$config['port']);
+    if($ch===false)return false;
+    try{
+        $options=[CURLOPT_USE_SSL=>CURLUSESSL_ALL,CURLOPT_SSL_VERIFYPEER=>true,CURLOPT_SSL_VERIFYHOST=>2,
+            CURLOPT_CONNECTTIMEOUT=>5,CURLOPT_TIMEOUT=>12,CURLOPT_RETURNTRANSFER=>true];
+        if($config['username']!=='')$options+=[CURLOPT_USERNAME=>$config['username'],CURLOPT_PASSWORD=>$config['password']];
+        return curl_setopt_array($ch,$options+$request)&&curl_exec($ch)!==false;
+    }finally{curl_close($ch);}
+}
 function corporateEmailDeliver(string $address,string $subject,string $message): bool {
     $config=corporateEmailConfig();
     if(!$config||!filter_var($address,FILTER_VALIDATE_EMAIL))return false;
@@ -73,18 +84,11 @@ function corporateEmailDeliver(string $address,string $subject,string $message):
     $data.="\r\n".$body;
     $stream=fopen('php://temp','w+b');
     if($stream===false)return false;
-    $scheme=$config['encryption']==='tls'?'smtps':'smtp';
-    $ch=curl_init($scheme.'://'.$config['host'].':'.(int)$config['port']);
     try{
-        if($ch===false||fwrite($stream,$data)!==strlen($data)||!rewind($stream))return false;
-        $options=[CURLOPT_UPLOAD=>true,CURLOPT_INFILE=>$stream,CURLOPT_INFILESIZE=>strlen($data),
-            CURLOPT_MAIL_FROM=>'<'.$from.'>',CURLOPT_MAIL_RCPT=>['<'.$address.'>'],
-            CURLOPT_USE_SSL=>CURLUSESSL_ALL,CURLOPT_SSL_VERIFYPEER=>true,CURLOPT_SSL_VERIFYHOST=>2,
-            CURLOPT_CONNECTTIMEOUT=>5,CURLOPT_TIMEOUT=>12,CURLOPT_RETURNTRANSFER=>true];
-        if($config['username']!=='')$options+=[CURLOPT_USERNAME=>$config['username'],CURLOPT_PASSWORD=>$config['password']];
-        return curl_setopt_array($ch,$options)&&curl_exec($ch)!==false;
+        if(fwrite($stream,$data)!==strlen($data)||!rewind($stream))return false;
+        return corporateEmailSmtp($config,[CURLOPT_UPLOAD=>true,CURLOPT_INFILE=>$stream,
+            CURLOPT_INFILESIZE=>strlen($data),CURLOPT_MAIL_FROM=>'<'.$from.'>',CURLOPT_MAIL_RCPT=>['<'.$address.'>']]);
     }finally{
-        if($ch!==false)curl_close($ch);
         fclose($stream);
     }
 }

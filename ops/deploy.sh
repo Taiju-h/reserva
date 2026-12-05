@@ -90,5 +90,10 @@ fi
 if command -v postconf >/dev/null 2>&1 && [[ -n "$(postconf -h relayhost 2>/dev/null || true)" ]]; then
   echo 'Host Postfix relay: configured'
 fi
+if timeout 3 bash -c 'exec 3<>/dev/tcp/127.0.0.1/25; IFS= read -r greeting <&3; [[ "$greeting" == 220* ]]' 2>/dev/null; then
+  echo 'Host loopback SMTP: available'
+else
+  echo 'Host loopback SMTP: unavailable'
+fi
 docker compose --env-file /dev/null exec -T corporate-calendar php -r \
   'require "app/corporate-email.php"; echo "Worker sendmail: ".(corporateEmailSendmailAvailable()?"available":"unavailable")."\n";' || true

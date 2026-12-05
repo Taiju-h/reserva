@@ -1,5 +1,7 @@
 <?php
 declare(strict_types=1);
+$demo=($_GET['demo']??null)==='1';
+if($demo)require_once dirname(__DIR__).'/app/corporate-policy.php';
 ?><!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>先生専用・予約枠登録 | ハナマルキャリア</title>
@@ -8,7 +10,13 @@ declare(strict_types=1);
 </head><body>
 <header><a class="brand" href="/">ハナマルキャリア</a><span>先生専用・予約枠登録</span></header>
 <main>
-<section class="intro"><h1>先生の予約枠</h1><p>カレンダーから日付を選び、相談を受け付ける時間を設定できます。</p></section>
+<section class="intro"><h1><?= $demo?'先生の予約枠デモ':'先生の予約枠' ?></h1>
+<?php if($demo): ?>
+<p>サンプルの予約枠で、追加・停止・再開を試せます。操作はこの画面だけに反映されます。</p>
+<?php else: ?>
+<p>カレンダーから日付を選び、相談を受け付ける時間を設定できます。<br><a href="/instructor?demo=1">パスワードなしでデモを試す</a></p>
+<?php endif; ?>
+</section>
 <section class="panel teacher-auth" id="teacherRequestArea" hidden>
 <h2>仮パスワードを受け取る</h2>
 <p class="hint">初めての方は、事務局に登録したメールアドレスを入力してください。</p>
@@ -44,7 +52,7 @@ declare(strict_types=1);
 <p id="teacherPasswordStatus" role="alert"></p></form>
 </section>
 <section class="panel" id="teacherScheduleArea" hidden>
-<div class="teacher-bar"><h2 id="teacherWelcome"></h2><button id="teacherLogout" type="button" class="secondary">ログアウト</button></div>
+<div class="teacher-bar"><h2 id="teacherWelcome"></h2><button id="teacherLogout" type="button" class="secondary"><?= $demo?'先生ログインへ':'ログアウト' ?></button></div>
 <p id="teacherLogoutStatus" role="status"></p>
 <p class="hint">丹青社 キャリア相談。1枠60分（相談50分・入れ替え10分）です。</p>
 <p id="teacherScheduleNotice" role="status" hidden></p>
@@ -84,4 +92,9 @@ declare(strict_types=1);
 </details>
 </div>
 </section>
-</main><script src="/assets/instructor.js?v=20261205-self-service" defer></script></body></html>
+</main>
+<?php if($demo): ?>
+<script type="application/json" id="instructorDemoPlan"><?= json_encode(corporateSlotTimes('2026-12-20','2027-02-28'),JSON_THROW_ON_ERROR) ?></script>
+<script src="/assets/instructor-demo.js?v=20261205-demo" defer></script>
+<?php endif; ?>
+<script src="/assets/instructor.js?v=20261205-demo" defer></script></body></html>

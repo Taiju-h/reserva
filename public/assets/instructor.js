@@ -11,6 +11,7 @@
     const requestForm = $('teacherRequestForm');
     const loginForm = $('teacherLoginForm');
     const passwordForm = $('teacherPasswordForm');
+    const isDemo = $('instructorDemoPlan') !== null;
     const dateFormat = new Intl.DateTimeFormat('ja-JP', {
         timeZone: 'Asia/Tokyo', month: 'long', day: 'numeric', weekday: 'short',
     });
@@ -104,6 +105,10 @@
     }
 
     async function api(action, data = null) {
+        if (isDemo) {
+            if (typeof window.instructorDemo !== 'function') throw Error('デモを読み込めませんでした。再読み込みしてください。');
+            return window.instructorDemo(action, data);
+        }
         const options = {credentials: 'same-origin', cache: 'no-store'};
         if (data !== null) {
             options.method = 'POST';
@@ -129,7 +134,7 @@
 
     async function refresh() {
         const data = await api('instructorMySlots');
-        $('teacherWelcome').textContent = data.teacher.name + '先生';
+        $('teacherWelcome').textContent = isDemo ? data.teacher.name : data.teacher.name + '先生';
         showView('schedule');
         now = data.now;
         plan = data.slot_times;
@@ -325,9 +330,23 @@
         }
     };
 
-    $('teacherLogout').onclick = () => logout($('teacherLogoutStatus'));
+    $('teacherLogout').onclick = () => {
+        if (isDemo) location.assign('/instructor');
+        else logout($('teacherLogoutStatus'));
+    };
 
     (async () => {
+        if (isDemo) {
+            try {
+                await refresh();
+            } catch (err) {
+                showView('schedule');
+                const notice = $('teacherScheduleNotice');
+                notice.textContent = err.message;
+                notice.hidden = false;
+            }
+            return;
+        }
         try {
             const session = await api('instructorSession');
             csrf = session.csrf;

@@ -6,6 +6,11 @@
     const editor = $('teacherDayEditor');
     const timeChoices = $('teacherTimeChoices');
     const dayToggle = $('teacherDayToggle');
+    const dayAdd = $('teacherDayAdd');
+    const dayAddForm = $('teacherDayAddForm');
+    const dayAddHours = $('teacherDayAddHours');
+    const dayAddSave = $('teacherDayAddSave');
+    const dayAddCancel = $('teacherDayAddCancel');
     const batch = $('teacherBatchForm');
     const status = $('teacherSlotStatus');
     const requestForm = $('teacherRequestForm');
@@ -36,6 +41,26 @@
         if (slots.get(key)?.state === '予約済み') return 'booked';
         if (blockedDay(date) || blocks.has(key)) return 'paused';
         return slots.has(key) ? 'open' : 'new';
+    }
+
+    function closeDayAdd() {
+        dayAddForm.hidden = true;
+        dayAddForm.reset();
+        dayAdd.setAttribute('aria-expanded', 'false');
+    }
+
+    function renderDayAdd(times) {
+        const available = times.filter(({time}) => slotState(selected, time) === 'new');
+        dayAdd.disabled = saving || !available.length;
+        if (!available.length) closeDayAdd();
+        if (dayAddForm.hidden) return;
+
+        const checked = new Set([...dayAddHours.querySelectorAll('input:checked')].map(input => Number(input.value)));
+        dayAddHours.innerHTML = available.map(({id, time}) => '<label><input type="checkbox" name="hours" value="' +
+            id + '"' + (checked.has(id) ? ' checked' : '') + '> ' + time + '</label>').join('');
+        $('teacherDayAddFields').disabled = saving;
+        dayAddCancel.disabled = saving;
+        dayAddSave.disabled = saving || !dayAddHours.querySelector('input:checked');
     }
 
     function renderCalendar() {
@@ -69,7 +94,10 @@
     function renderDay() {
         const times = dayTimes(selected);
         editor.hidden = !times.length;
-        if (editor.hidden) return;
+        if (editor.hidden) {
+            closeDayAdd();
+            return;
+        }
 
         const paused = blockedDay(selected);
         $('teacherSelectedDate').textContent = labelDate(selected);
@@ -79,6 +107,7 @@
         $('teacherDayHint').textContent = paused
             ? 'この日は受付を停止中です。確定済みの予約は残っています。'
             : '時間を押すと、空き枠の追加・停止・再開ができます。';
+        renderDayAdd(times);
 
         const labels = {booked: '予約済み', paused: '停止中', open: '受付中', new: '未登録'};
         const actions = {paused: '再開', open: '停止', new: '追加'};
@@ -95,6 +124,8 @@
     }
 
     function moveMonth(by) {
+        if (saving) return;
+        closeDayAdd();
         const [year, number] = month.split('-').map(Number);
         const next = new Date(Date.UTC(year, number - 1 + by, 1));
         month = next.toISOString().slice(0, 7);
@@ -189,7 +220,8 @@
     $('teacherCalendarNext').onclick = () => moveMonth(1);
     grid.onclick = event => {
         const button = event.target.closest('[data-day]');
-        if (!button || button.disabled) return;
+        if (saving || !button || button.disabled) return;
+        if (selected !== button.dataset.day) closeDayAdd();
         selected = button.dataset.day;
         status.textContent = '';
         renderCalendar();
@@ -202,6 +234,50 @@
         if (button && !button.disabled) saveTime(button.dataset.time, button.dataset.open === 'true');
     };
     dayToggle.onclick = () => saveTime('', dayToggle.dataset.open === 'true');
+    dayAdd.onclick = () => {
+        if (!dayAddForm.hidden) {
+            closeDayAdd();
+            return;
+        }
+        status.textContent = '';
+        dayAddForm.hidden = false;
+        dayAdd.setAttribute('aria-expanded', 'true');
+        renderDayAdd(dayTimes(selected));
+        dayAddHours.querySelector('input')?.focus();
+    };
+    dayAddCancel.onclick = () => {
+        closeDayAdd();
+        dayAdd.focus();
+    };
+    dayAddHours.onchange = () => {
+        dayAddSave.disabled = !dayAddHours.querySelector('input:checked');
+    };
+    dayAddForm.onsubmit = async event => {
+        event.preventDefault();
+        if (saving || dayAddForm.hidden) return;
+        const hours = new FormData(dayAddForm).getAll('hours').map(Number);
+        if (!hours.length) return;
+        const date = selected;
+        const weekday = new Date(date + 'T12:00:00Z').getUTCDay();
+        let message = '';
+        saving = true;
+        status.textContent = '';
+        renderDay();
+        try {
+            const result = await api('instructorSlotBatch', {from: date, until: date, days: [weekday], hours});
+            message = batchMessage(result);
+            closeDayAdd();
+            await refresh();
+            status.textContent = message;
+        } catch (err) {
+            status.textContent = message ? message + ' 表示を更新できませんでした。再読み込みしてください。' : err.message;
+        } finally {
+            saving = false;
+            renderDay();
+            if (dayAddForm.hidden) (dayAdd.disabled ? dayToggle : dayAdd).focus();
+            else dayAddSave.focus();
+        }
+    };
 
     $('teacherOpenLogin').onclick = () => {
         const email = requestForm.elements.email.value.trim();
@@ -303,8 +379,14 @@
         loginForm.elements.login_id.focus();
     });
 
+    function batchMessage(result) {
+        return result.created + '件の空き枠を追加しました。' +
+            (result.blocked ? '受付停止中の' + result.blocked + '件は追加対象外です。' : '');
+    }
+
     batch.onsubmit = async event => {
         event.preventDefault();
+        if (saving) return;
         const button = batch.querySelector('button[type=submit]');
         const message = $('teacherBatchStatus');
         const values = new FormData(batch);
@@ -321,8 +403,7 @@
                 from: values.get('from'), until: values.get('until'), days, hours,
             });
             await refresh();
-            message.textContent = result.created + '件の空き枠を追加しました。' +
-                (result.blocked ? '受付停止中の' + result.blocked + '件は追加対象外です。' : '');
+            message.textContent = batchMessage(result);
         } catch (err) {
             message.textContent = err.message;
         } finally {

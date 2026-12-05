@@ -6,7 +6,7 @@ if($demo)require_once dirname(__DIR__).'/app/corporate-policy.php';
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>先生専用・予約枠登録 | ハナマルキャリア</title>
 <link rel="icon" href="/?action=favicon&amp;kind=admin">
-<link rel="stylesheet" href="/assets/corporate.css?v=20261205-self-service">
+<link rel="stylesheet" href="/assets/corporate.css?v=20261205-day-add">
 </head><body>
 <header><a class="brand" href="/">ハナマルキャリア</a><span>先生専用・予約枠登録</span></header>
 <main>
@@ -69,9 +69,22 @@ if($demo)require_once dirname(__DIR__).'/app/corporate-policy.php';
 <section id="teacherDayEditor" class="teacher-day-editor" aria-labelledby="teacherSelectedDate">
 <div class="teacher-bar">
 <h3 id="teacherSelectedDate"></h3>
+<div class="teacher-day-actions">
 <button type="button" id="teacherDayToggle" class="secondary"></button>
+<button type="button" id="teacherDayAdd" aria-expanded="false" aria-controls="teacherDayAddForm">＋空き枠を追加</button>
+</div>
 </div>
 <p class="hint" id="teacherDayHint"></p>
+<form id="teacherDayAddForm" class="teacher-day-add-form" hidden>
+<fieldset id="teacherDayAddFields">
+<legend>追加する開始時間</legend>
+<div id="teacherDayAddHours" class="teacher-checkboxes"></div>
+</fieldset>
+<div class="teacher-day-actions">
+<button type="submit" id="teacherDayAddSave" disabled>選んだ時間を追加</button>
+<button type="button" id="teacherDayAddCancel" class="secondary">閉じる</button>
+</div>
+</form>
 <div id="teacherTimeChoices" class="teacher-time-choices"></div>
 <p id="teacherSlotStatus" role="status"></p>
 </section>
@@ -97,4 +110,4 @@ if($demo)require_once dirname(__DIR__).'/app/corporate-policy.php';
 <script type="application/json" id="instructorDemoPlan"><?= json_encode(corporateSlotTimes('2026-12-20','2027-02-28'),JSON_THROW_ON_ERROR) ?></script>
 <script src="/assets/instructor-demo.js?v=20261205-demo" defer></script>
 <?php endif; ?>
-<script src="/assets/instructor.js?v=20261205-demo" defer></script></body></html>
+<script src="/assets/instructor.js?v=20261205-day-add" defer></script></body></html>

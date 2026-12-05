@@ -15,7 +15,7 @@ function corporateBookingIntakeStarted(?DateTimeImmutable $now=null): bool {
  * Single source of truth for 丹青社 time rules. Pure logic, no DB, safe to unit-test.
  * All times are local Asia/Tokyo, one slot = 60 minutes (50 + 10).
  */
-function corporateAllowedStart(string $date,string $time): bool {
+function corporateAllowedStart(string $date,string $time,bool $includeAdditionalHours=false): bool {
     $dt=DateTimeImmutable::createFromFormat('!Y-m-d', $date, new DateTimeZone('Asia/Tokyo'));
     if(!$dt || $dt->format('Y-m-d')!==$date)return false;
     if($date<'2026-12-20'||$date>'2027-02-28')return false;
@@ -27,18 +27,18 @@ function corporateAllowedStart(string $date,string $time): bool {
     if($weekDay===0||$weekDay===6||in_array($date,$holidays,true)){
         return $hour>=9&&$hour<=19;
     }
-    return $hour===8||$hour===18||$hour===19;
+    return $includeAdditionalHours||$hour===8||$hour===18||$hour===19;
 }
-function corporateAllowedInterval(string $start,string $end): bool {
+function corporateAllowedInterval(string $start,string $end,bool $includeAdditionalHours=false): bool {
     $tz=new DateTimeZone('Asia/Tokyo');
     $begin=DateTimeImmutable::createFromFormat('!Y-m-d H:i:s',$start,$tz);
     $finish=DateTimeImmutable::createFromFormat('!Y-m-d H:i:s',$end,$tz);
     if(!$begin||!$finish||$begin->format('Y-m-d H:i:s')!==$start||
        $finish->format('Y-m-d H:i:s')!==$end)return false;
-    return corporateAllowedStart($begin->format('Y-m-d'),$begin->format('H:i'))
+    return corporateAllowedStart($begin->format('Y-m-d'),$begin->format('H:i'),$includeAdditionalHours)
        && $finish->getTimestamp()-$begin->getTimestamp()===3600;
 }
-function corporateSlotTimes(string $startsOn,string $endsOn,?array $hours=null): array {
+function corporateSlotTimes(string $startsOn,string $endsOn,?array $hours=null,bool $includeAdditionalHours=false): array {
     $zone=new DateTimeZone('Asia/Tokyo');
     $start=new DateTimeImmutable($startsOn,$zone);
     $end=new DateTimeImmutable($endsOn,$zone);
@@ -48,7 +48,7 @@ function corporateSlotTimes(string $startsOn,string $endsOn,?array $hours=null):
         $date=$day->format('Y-m-d');
         foreach($hours as $hour){
             $time=sprintf('%02d:00',$hour);
-            if(corporateAllowedStart($date,$time))$slots[$date][]=['id'=>$hour,'time'=>$time];
+            if(corporateAllowedStart($date,$time,$includeAdditionalHours))$slots[$date][]=['id'=>$hour,'time'=>$time];
         }
     }
     return $slots;

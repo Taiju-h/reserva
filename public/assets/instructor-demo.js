@@ -1,7 +1,7 @@
 'use strict';
 
 (() => {
-    const plan = JSON.parse(document.getElementById('instructorDemoPlan').textContent);
+    const {standard, daily} = JSON.parse(document.getElementById('instructorDemoPlan').textContent);
     const stamp = (date, time) => date + ' ' + time + ':00';
     const slots = new Map([
         [stamp('2026-12-20', '09:00'), '空き'],
@@ -19,7 +19,7 @@
                 assigned: true,
                 slots: Array.from(slots, ([starts_at, state]) => ({starts_at, state})),
                 blocks: Array.from(blocks),
-                slot_times: plan,
+                slot_times: daily,
                 now: '2026-12-19 12:00:00',
             };
         case 'instructorScheduleSet': {
@@ -38,7 +38,7 @@
             const {from, until, days, hours} = payload;
             let created = 0;
             let blocked = 0;
-            for (const [date, times] of Object.entries(plan)) {
+            for (const [date, times] of Object.entries(from === until ? daily : standard)) {
                 if (date < from || date > until || !days.includes(new Date(date + 'T00:00:00Z').getUTCDay())) continue;
                 for (const {id, time} of times) {
                     if (!hours.includes(id)) continue;

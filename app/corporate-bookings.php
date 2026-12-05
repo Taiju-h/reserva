@@ -51,9 +51,6 @@ function corporatePublicationBlockers(array $campaign): array {
     return $blockers;
 }
 require_once __DIR__.'/corporate-policy.php';
-function corporateTimeAllowed(string $date,string $time): bool {
-    return corporateAllowedStart($date,$time);
-}
 function corporateCampaignTeachers(int $campaignId,bool $preview=false): array {
     $q=db()->prepare('SELECT t.id,t.name,COALESCE(p.summary,"") AS summary,
          COALESCE(p.career,"") AS career,COALESCE(p.photo_path,"") AS photo_path,
@@ -113,7 +110,7 @@ function corporateAvailability(int $campaignId,int $teacherId,string $date): arr
        ) ORDER BY s.starts_at");
     $q->execute([$campaignId,$teacherId,$date,$now,corporateMeetingCapacity()]);
     return array_values(array_filter($q->fetchAll(PDO::FETCH_ASSOC),
-      static fn($r)=>corporateTimeAllowed($date,$r['time'])));
+      static fn($r)=>corporateAllowedStart($date,$r['time'],includeAdditionalHours:true)));
 }
 function corporateBookingRows(int $campaignId,?bool $deleted=null): array {
     $query='SELECT b.id,b.customer_name,b.customer_email,b.customer_phone,b.status,
@@ -278,10 +275,9 @@ function corporateRoute(string $action,string $method): void {
               WHERE s.id=? AND s.campaign_id=? AND s.teacher_id=? FOR UPDATE');
             $q->execute([$slotId,$campaign['id'],$teacher]);$slot=$q->fetch(PDO::FETCH_ASSOC);
             if(!$slot||$slot['booked_id']!==null){throw new CorporateBookingConflict('この時間はすでに予約されています');}
-            $date=substr($slot['starts_at'],0,10);$time=substr($slot['starts_at'],11,5);
             $now=(new DateTimeImmutable('now',new DateTimeZone('Asia/Tokyo')))->format('Y-m-d H:i:s');
-            if($slot['starts_at']<=$now||!corporateTimeAllowed($date,$time)||
-               (strtotime($slot['ends_at'])-strtotime($slot['starts_at']))!==3600){
+            if($slot['starts_at']<=$now||
+               !corporateAllowedInterval($slot['starts_at'],$slot['ends_at'],includeAdditionalHours:true)){
                 throw new CorporateBookingConflict('この時間は受付できません');
             }
             $blocks=corporateScheduleBlocks($pdo,(int)$campaign['id'],$teacher);
@@ -317,7 +313,7 @@ function corporateRoute(string $action,string $method): void {
             corporateBookingMailQueue($pdo,$id,'confirmed');
             $pdo->commit();$_SESSION['last_corporate_booking_at']=time();
             bookingUnlock($pdo);
-            jsonOut(['ok'=>true,'booking_id'=>$id,'date'=>$date,'time'=>$time,
+            jsonOut(['ok'=>true,'booking_id'=>$id,'date'=>substr($slot['starts_at'],0,10),'time'=>substr($slot['starts_at'],11,5),
                 'confirmation_email_queued'=>corporateEmailReady()]);
         }catch(CorporateBookingConflict $e){
             if($pdo->inTransaction())$pdo->rollBack();

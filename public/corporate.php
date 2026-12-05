@@ -76,7 +76,7 @@ $previewJson=$preview ? json_encode($corporatePreview,
 <section id="step3" class="panel" hidden>
 <h2 id="selectedTeacherLabel">相談日・時刻を選択</h2>
 <label class="date">相談希望日 <input id="consultDate" type="date" min="2026-12-20" max="2027-02-28"></label>
-<p class="hint">平日は8:00・18:00・19:00開始、土日祝は9:00〜19:00開始です。<?= $preview?'表示される空き枠は確認用です。':'先生が登録した枠のみ選択できます。' ?></p>
+<p class="hint"><?= $preview?'表示される空き枠は確認用です。':'先生が登録した空き枠からお選びください。' ?></p>
 <div id="consultSlots" class="slots"></div>
 <div id="chosenSlot" class="summary" hidden></div>
 <button id="confirmBooking" type="button" disabled><?= $preview?'予約内容を確認する':'無料で予約を確定する' ?></button>

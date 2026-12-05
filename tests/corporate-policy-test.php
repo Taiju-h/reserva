@@ -71,5 +71,15 @@ if(array_column($custom['2026-12-20']??[],'time')!==['09:00']||
    array_column($custom['2026-12-21']??[],'time')!==['08:00']){
     fwrite(STDERR,"FAIL: custom hours must match each day's hours\n");$failed++;
 }
+$addedHours=corporateSlotTimes('2026-12-20','2026-12-28',[8,14,19,20],includeAdditionalHours:true);
+if(array_column($addedHours['2026-12-24']??[],'time')!==['08:00','14:00','19:00']||
+   array_column($addedHours['2026-12-20']??[],'time')!==['14:00','19:00']||
+   !empty($addedHours['2026-12-28'])){
+    fwrite(STDERR,"FAIL: additional hours must respect opening windows and closed dates\n");$failed++;
+}
+if(!corporateAllowedInterval('2026-12-24 14:00:00','2026-12-24 15:00:00',includeAdditionalHours:true)||
+   corporateAllowedInterval('2026-12-24 14:00:00','2026-12-24 14:50:00',includeAdditionalHours:true)){
+    fwrite(STDERR,"FAIL: manually added slots must be bookable for one hour\n");$failed++;
+}
 if($failed){fwrite(STDERR,"$failed corporate schedule test failures\n");exit(1);}
-echo "PASS ".(count($cases)+count($intervals)+count($previewCases)+count($intakeCases)+1)." corporate scheduling cases\n";
+echo "PASS ".(count($cases)+count($intervals)+count($previewCases)+count($intakeCases)+3)." corporate scheduling cases\n";

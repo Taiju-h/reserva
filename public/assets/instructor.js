@@ -104,14 +104,15 @@
         dayToggle.textContent = paused ? 'この日の受付を再開' : 'この日の受付を止める';
         dayToggle.dataset.open = String(paused);
         dayToggle.disabled = saving;
+        const registered = times.filter(({time}) => slots.has(stamp(selected, time)));
         $('teacherDayHint').textContent = paused
             ? 'この日は受付を停止中です。確定済みの予約は残っています。'
-            : '時間を押すと、空き枠の追加・停止・再開ができます。';
+            : registered.length ? '登録済みの枠は、時間を押すと停止・再開できます。' : 'この日の登録済みの枠はありません。';
         renderDayAdd(times);
 
-        const labels = {booked: '予約済み', paused: '停止中', open: '受付中', new: '未登録'};
-        const actions = {paused: '再開', open: '停止', new: '追加'};
-        timeChoices.innerHTML = times.map(({time}) => {
+        const labels = {booked: '予約済み', paused: '停止中', open: '受付中'};
+        const actions = {paused: '再開', open: '停止'};
+        timeChoices.innerHTML = registered.map(({time}) => {
             const state = slotState(selected, time);
             const unavailable = saving || state === 'booked' || paused;
             return '<button type="button" class="teacher-time" data-time="' + time + '" data-state="' + state +

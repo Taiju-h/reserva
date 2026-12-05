@@ -77,7 +77,7 @@ if($demo)require_once dirname(__DIR__).'/app/corporate-policy.php';
 <p class="hint" id="teacherDayHint"></p>
 <form id="teacherDayAddForm" class="teacher-day-add-form" hidden>
 <fieldset id="teacherDayAddFields">
-<legend>追加する開始時間</legend>
+<legend>未登録の開始時間</legend>
 <div id="teacherDayAddHours" class="teacher-checkboxes"></div>
 </fieldset>
 <div class="teacher-day-actions">
@@ -107,7 +107,10 @@ if($demo)require_once dirname(__DIR__).'/app/corporate-policy.php';
 </section>
 </main>
 <?php if($demo): ?>
-<script type="application/json" id="instructorDemoPlan"><?= json_encode(corporateSlotTimes('2026-12-20','2027-02-28'),JSON_THROW_ON_ERROR) ?></script>
-<script src="/assets/instructor-demo.js?v=20261205-demo" defer></script>
+<script type="application/json" id="instructorDemoPlan"><?= json_encode([
+    'standard'=>corporateSlotTimes('2026-12-20','2027-02-28'),
+    'daily'=>corporateSlotTimes('2026-12-20','2027-02-28',includeAdditionalHours:true),
+],JSON_THROW_ON_ERROR) ?></script>
+<script src="/assets/instructor-demo.js?v=20261206-new-times" defer></script>
 <?php endif; ?>
-<script src="/assets/instructor.js?v=20261205-day-add" defer></script></body></html>
+<script src="/assets/instructor.js?v=20261206-new-times" defer></script></body></html>

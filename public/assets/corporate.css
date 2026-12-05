@@ -32,3 +32,19 @@
 .teacher-batch-settings{margin:22px 0 4px;padding-top:16px;border-top:1px solid #d8e6e1}
 .teacher-batch-settings summary{font-weight:700;cursor:pointer}
 @media(max-width:620px){.teacher-calendar-grid{gap:3px}.teacher-cal-day{min-height:58px;padding:4px}.teacher-cal-day strong{font-size:12px}.teacher-cal-day span{font-size:9px}.teacher-calendar-toolbar strong{font-size:17px}}
+
+.teacher-auth{max-width:520px}
+.teacher-auth input{font-size:16px}
+.teacher-auth button,.teacher-calendar-toolbar button,#teacherDayToggle{min-height:44px}
+.teacher-schedule-layout{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:14px;align-items:start;margin-top:14px}
+.teacher-schedule-layout .teacher-calendar{margin:0;background:#f9fcfb}
+.teacher-schedule-layout .teacher-time-choices{grid-template-columns:1fr;gap:6px}
+.teacher-schedule-layout .teacher-time{grid-template-columns:minmax(57px,1fr) auto auto;align-items:center;gap:8px;min-height:47px}
+.teacher-time .teacher-time-action{font-weight:700}
+.teacher-time .teacher-time-action:empty{display:none}
+.teacher-schedule-layout .teacher-cal-day{min-height:49px}
+@media(max-width:680px){
+  .teacher-schedule-layout{grid-template-columns:1fr;gap:10px}
+  .teacher-schedule-layout .teacher-calendar,.teacher-day-editor{padding:10px}
+  .teacher-schedule-layout .teacher-cal-day{min-height:44px}
+}

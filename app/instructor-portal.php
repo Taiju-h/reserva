@@ -1,22 +1,7 @@
 <?php
 declare(strict_types=1);
-// Instructor portal. Credentials are independent of admin accounts and can only
-// operate on this instructor's own slots in the assigned corporate campaign.
-function instructorSession(): ?array {
-    $id=(int)($_SESSION['teacher_user_id']??0);
-    $version=(int)($_SESSION['teacher_version']??0);
-    if($id<1||$version<1)return null;
-    $q=db()->prepare('SELECT a.teacher_id,a.login_id,a.version,t.name FROM teacher_logins a
-        JOIN teachers t ON t.id=a.teacher_id WHERE a.teacher_id=? AND a.version=?
-          AND a.active=1 AND t.active=1');
-    $q->execute([$id,$version]);
-    return $q->fetch(PDO::FETCH_ASSOC)?:null;
-}
-function instructorRequire(): array {
-    $teacher=instructorSession();
-    if(!$teacher)fail('先生のログインが必要です',401);
-    return $teacher;
-}
+require_once __DIR__.'/instructor-auth.php';
+
 function instructorSlots(int $campaignId,int $teacherId): array {
     $q=db()->prepare('SELECT s.id,s.starts_at,s.ends_at,
        IF(s.booked_id IS NULL,"空き","予約済み") AS state
@@ -86,73 +71,9 @@ function instructorScheduleSet(int $campaignId,int $teacherId,string $date,strin
     return $created;
 }
 function instructorRoute(string $action,string $method): void {
-    if($action==='instructorAccountSave' && $method==='POST'){
-        requireMasterAdmin();checkCsrf();
-        $v=body();$id=(int)($v['teacher_id']??0);
-        $login=strtolower(trim((string)($v['login_id']??'')));
-        $password=(string)($v['password']??'');
-        $active=!empty($v['active'])?1:0;
-        if($id<1||!preg_match('/^[a-z0-9_.-]{3,100}$/D',$login))fail('先生IDまたはログインIDが不正です');
-        if($password!==''&&(strlen($password)<12||strlen($password)>200))fail('パスワードは12文字以上にしてください');
-        $q=db()->prepare('SELECT id FROM teachers WHERE id=? AND active=1');$q->execute([$id]);
-        if(!$q->fetchColumn())fail('有効な先生を指定してください');
-        $q=db()->prepare('SELECT teacher_id FROM teacher_logins WHERE teacher_id=?');$q->execute([$id]);
-        $exists=(bool)$q->fetchColumn();
-        if(!$exists && $password==='')fail('新規登録では12文字以上のパスワードが必要です');
-        try{
-            if($exists){
-                if($password!==''){
-                    $q=db()->prepare('UPDATE teacher_logins SET login_id=?,password_hash=?,active=?,version=version+1 WHERE teacher_id=?');
-                    $q->execute([$login,password_hash($password,PASSWORD_DEFAULT),$active,$id]);
-                }else{
-                    $q=db()->prepare('UPDATE teacher_logins SET login_id=?,active=?,version=version+1 WHERE teacher_id=?');
-                    $q->execute([$login,$active,$id]);
-                }
-            }else{
-                $q=db()->prepare('INSERT INTO teacher_logins(teacher_id,login_id,password_hash,active)
-                    VALUES(?,?,?,?)');
-                $q->execute([$id,$login,password_hash($password,PASSWORD_DEFAULT),$active]);
-            }
-        }catch(PDOException $e){
-            if(($e->errorInfo[1]??0)===1062)fail('同じログインIDが既に登録されています',409);
-            throw $e;
-        }
-        jsonOut(['ok'=>true]);
-    }
-    if($action==='instructorAccounts' && $method==='GET'){
-        requireMasterAdmin();
-        $q=db()->query('SELECT a.teacher_id,a.login_id,a.active,t.name FROM teacher_logins a
-          JOIN teachers t ON t.id=a.teacher_id ORDER BY t.name');
-        jsonOut(['accounts'=>$q->fetchAll(PDO::FETCH_ASSOC)]);
-    }
-    if($action==='instructorLogin' && $method==='POST'){
-        checkCsrf();$v=body();
-        $login=strtolower(trim((string)($v['login_id']??'')));
-        $pass=(string)($v['password']??'');
-        $attempt=(int)($_SESSION['instructor_failures']??0);
-        $failedAt=(int)($_SESSION['instructor_failed_at']??0);
-        if($attempt>=5 && time()-$failedAt<900)fail('認証試行が上限です。15分後に再試行してください',429);
-        $q=db()->prepare('SELECT a.teacher_id,a.password_hash,a.version FROM teacher_logins a
-          JOIN teachers t ON t.id=a.teacher_id
-          WHERE a.login_id=? AND a.active=1 AND t.active=1');
-        $q->execute([$login]);$row=$q->fetch(PDO::FETCH_ASSOC);
-        if(!$row||!password_verify($pass,(string)$row['password_hash'])){
-            $_SESSION['instructor_failures']=($failedAt && time()-$failedAt>=900)?1:$attempt+1;
-            $_SESSION['instructor_failed_at']=time();
-            fail('ログインIDまたはパスワードが正しくありません',401);
-        }
-        session_regenerate_id(true);
-        unset($_SESSION['instructor_failures'],$_SESSION['instructor_failed_at']);
-        $_SESSION['teacher_user_id']=(int)$row['teacher_id'];
-        $_SESSION['teacher_version']=(int)$row['version'];
-        jsonOut(['ok'=>true]);
-    }
-    if($action==='instructorLogout' && $method==='POST'){
-        checkCsrf();
-        unset($_SESSION['teacher_user_id'],$_SESSION['teacher_version']);
-        session_regenerate_id(true);
-        jsonOut(['ok'=>true]);
-    }
+    if(!str_starts_with($action,'instructor'))return;
+    header('Cache-Control: private, no-store');
+    instructorAuthRoute($action,$method);
     if($action==='instructorMySlots' && $method==='GET'){
         $teacher=instructorRequire();
         $campaign=corporateCampaign();

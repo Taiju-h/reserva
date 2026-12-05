@@ -4,22 +4,33 @@ declare(strict_types=1);
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>先生専用・予約枠登録 | ハナマルキャリア</title>
 <link rel="icon" href="/?action=favicon&amp;kind=admin">
-<link rel="stylesheet" href="/assets/corporate.css?v=20261205-schedule">
+<link rel="stylesheet" href="/assets/corporate.css?v=20261205-instructor-account">
 </head><body>
 <header><a class="brand" href="/">ハナマルキャリア</a><span>先生専用・予約枠登録</span></header>
 <main>
 <section class="intro"><h1>先生の予約枠</h1><p>カレンダーから日付を選び、相談を受け付ける時間を設定できます。</p></section>
-<section class="panel" id="teacherLoginArea">
-<h2>先生ログイン</h2><form id="teacherLoginForm">
-<label>ログインID<input name="login_id" autocomplete="username" required></label>
+<section class="panel teacher-auth" id="teacherLoginArea" hidden>
+<h2>先生ログイン</h2><p class="hint">初回はメールで届いた仮パスワードを入力してください。</p><form id="teacherLoginForm">
+<label>メールアドレス・ログインID<input name="login_id" type="text" inputmode="email" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="254" required></label>
 <label>パスワード<input type="password" name="password" autocomplete="current-password" required></label>
 <button type="submit">ログイン</button><p id="teacherLoginStatus" role="alert"></p>
 </form></section>
+<section class="panel teacher-auth" id="teacherPasswordArea" hidden>
+<h2>初回パスワードの設定</h2><p class="hint">次回のログインから使うパスワードを、12文字以上で設定してください。</p>
+<form id="teacherPasswordForm">
+<label>新しいパスワード<input type="password" name="password" autocomplete="new-password" minlength="12" maxlength="72" required></label>
+<label>新しいパスワード（確認用）<input type="password" name="confirmation" autocomplete="new-password" minlength="12" maxlength="72" required></label>
+<button type="submit">設定してスケジュールを開く</button>
+<button class="secondary" id="teacherPasswordCancel" type="button">ログインへ戻る</button>
+<p id="teacherPasswordStatus" role="alert"></p></form>
+</section>
 <section class="panel" id="teacherScheduleArea" hidden>
 <div class="teacher-bar"><h2 id="teacherWelcome"></h2><button id="teacherLogout" type="button" class="secondary">ログアウト</button></div>
+<p id="teacherLogoutStatus" role="status"></p>
 <p class="hint">丹青社 キャリア相談。1枠60分（相談50分・入れ替え10分）です。</p>
 <p id="teacherScheduleNotice" role="status" hidden></p>
 <div id="teacherScheduleControls" hidden>
+<div class="teacher-schedule-layout">
 <div class="teacher-calendar" aria-label="先生の空き枠カレンダー">
 <div class="teacher-calendar-toolbar">
 <button id="teacherCalendarPrev" type="button" class="secondary" aria-label="前の月">前月</button>
@@ -37,6 +48,7 @@ declare(strict_types=1);
 <div id="teacherTimeChoices" class="teacher-time-choices"></div>
 <p id="teacherSlotStatus" role="status"></p>
 </section>
+</div>
 <details id="teacherBatchSettings" class="teacher-batch-settings">
 <summary>曜日と時間を指定して一括登録</summary>
 <form id="teacherBatchForm">
@@ -53,4 +65,4 @@ declare(strict_types=1);
 </details>
 </div>
 </section>
-</main><script src="/assets/instructor.js?v=20261205-schedule" defer></script></body></html>
+</main><script src="/assets/instructor.js?v=20261205-instructor-account" defer></script></body></html>

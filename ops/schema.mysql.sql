@@ -235,6 +235,18 @@ CREATE TABLE IF NOT EXISTS teacher_logins (
  FOREIGN KEY(teacher_id) REFERENCES teachers(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+
+CREATE TABLE IF NOT EXISTS teacher_email_logins (
+ teacher_id BIGINT UNSIGNED PRIMARY KEY,
+ email VARCHAR(254) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL UNIQUE,
+ temporary_hash VARCHAR(255) NULL,
+ temporary_expires_at DATETIME NULL,
+ issued_at DATETIME NULL,
+ failed_attempts TINYINT UNSIGNED NOT NULL DEFAULT 0,
+ failed_until DATETIME NULL,
+ FOREIGN KEY(teacher_id) REFERENCES teachers(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- Optional, protected pre-registration list for a company campaign.
 -- Never present the full employee roster to unauthenticated visitors.
 CREATE TABLE IF NOT EXISTS corporate_invitees (

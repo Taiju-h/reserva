@@ -8,6 +8,8 @@
     const dayToggle = $('teacherDayToggle');
     const batch = $('teacherBatchForm');
     const status = $('teacherSlotStatus');
+    const loginForm = $('teacherLoginForm');
+    const passwordForm = $('teacherPasswordForm');
     const dateFormat = new Intl.DateTimeFormat('ja-JP', {
         timeZone: 'Asia/Tokyo', month: 'long', day: 'numeric', weekday: 'short',
     });
@@ -77,14 +79,16 @@
             : '時間を押すと、空き枠の追加・停止・再開ができます。';
 
         const labels = {booked: '予約済み', paused: '停止中', open: '受付中', new: '未登録'};
-        const actions = {booked: '予約済み', paused: '受付を再開', open: '受付を停止', new: '空き枠を追加'};
+        const actions = {paused: '再開', open: '停止', new: '追加'};
         timeChoices.innerHTML = times.map(({time}) => {
             const state = slotState(selected, time);
             const unavailable = saving || state === 'booked' || paused;
             return '<button type="button" class="teacher-time" data-time="' + time + '" data-state="' + state +
                 '" data-open="' + (state !== 'open') + '" aria-label="' + time + ' ' +
-                (paused ? labels[state] : actions[state]) + '"' + (unavailable ? ' disabled' : '') +
-                '><strong>' + time + '</strong><span>' + labels[state] + '</span></button>';
+                (unavailable ? labels[state] : labels[state] + ' ' + actions[state]) +
+                '"' + (unavailable ? ' disabled' : '') + '><strong>' + time + '</strong><span>' +
+                labels[state] + '</span><span class="teacher-time-action">' +
+                (unavailable ? '' : actions[state]) + '</span></button>';
         }).join('');
     }
 
@@ -107,15 +111,24 @@
         }
         const response = await fetch('/?action=' + encodeURIComponent(action), options);
         const body = await response.json();
-        if (!response.ok) throw Error(body.error || '操作に失敗しました');
+        if (!response.ok) {
+            const error = Error(body.error || '操作に失敗しました');
+            error.status = response.status;
+            throw error;
+        }
         return body;
+    }
+
+    function showView(view) {
+        $('teacherLoginArea').hidden = view !== 'login';
+        $('teacherPasswordArea').hidden = view !== 'password';
+        $('teacherScheduleArea').hidden = view !== 'schedule';
     }
 
     async function refresh() {
         const data = await api('instructorMySlots');
         $('teacherWelcome').textContent = data.teacher.name + '先生';
-        $('teacherLoginArea').hidden = true;
-        $('teacherScheduleArea').hidden = false;
+        showView('schedule');
         now = data.now;
         plan = data.slot_times;
         dates = Object.keys(plan).filter(date => dayTimes(date).length > 0);
@@ -174,7 +187,8 @@
         status.textContent = '';
         renderCalendar();
         renderDay();
-        grid.querySelector('[aria-pressed="true"]')?.focus();
+        grid.querySelector('[aria-pressed="true"]')?.focus({preventScroll: true});
+        if (matchMedia('(max-width: 680px)').matches) editor.scrollIntoView({block: 'nearest'});
     };
     timeChoices.onclick = event => {
         const button = event.target.closest('[data-time]');
@@ -182,22 +196,62 @@
     };
     dayToggle.onclick = () => saveTime('', dayToggle.dataset.open === 'true');
 
-    $('teacherLoginForm').onsubmit = async event => {
+    loginForm.onsubmit = async event => {
         event.preventDefault();
-        const form = event.target;
-        const button = form.querySelector('button');
+        const button = loginForm.querySelector('button');
+        const message = $('teacherLoginStatus');
         button.disabled = true;
-        $('teacherLoginStatus').textContent = '';
+        message.textContent = '';
         try {
-            await api('instructorLogin', Object.fromEntries(new FormData(form)));
-            form.reset();
-            await refresh();
+            const result = await api('instructorLogin', Object.fromEntries(new FormData(loginForm)));
+            loginForm.reset();
+            if (result.password_setup) {
+                $('teacherPasswordStatus').textContent = '';
+                showView('password');
+                passwordForm.elements.password.focus();
+            } else {
+                await refresh();
+            }
         } catch (err) {
-            $('teacherLoginStatus').textContent = err.message;
+            message.textContent = err.message;
         } finally {
             button.disabled = false;
         }
     };
+
+    passwordForm.onsubmit = async event => {
+        event.preventDefault();
+        const button = passwordForm.querySelector('button[type="submit"]');
+        const message = $('teacherPasswordStatus');
+        button.disabled = true;
+        message.textContent = '';
+        try {
+            await api('instructorPasswordSet', Object.fromEntries(new FormData(passwordForm)));
+            passwordForm.reset();
+            await refresh();
+        } catch (err) {
+            if (err.status === 410) {
+                showView('login');
+                $('teacherLoginStatus').textContent = err.message;
+            } else {
+                message.textContent = err.message;
+            }
+        } finally {
+            button.disabled = false;
+        }
+    };
+
+    async function logout(message) {
+        message.textContent = '';
+        try {
+            await api('instructorLogout', {});
+            location.reload();
+        } catch (err) {
+            message.textContent = err.message;
+        }
+    }
+
+    $('teacherPasswordCancel').onclick = () => logout($('teacherPasswordStatus'));
 
     batch.onsubmit = async event => {
         event.preventDefault();
@@ -226,19 +280,18 @@
         }
     };
 
-    $('teacherLogout').onclick = async () => {
-        await api('instructorLogout', {});
-        location.reload();
-    };
+    $('teacherLogout').onclick = () => logout($('teacherLogoutStatus'));
 
     (async () => {
         try {
-            const config = await api('config');
-            csrf = config.csrf;
-            await refresh();
+            const session = await api('instructorSession');
+            csrf = session.csrf;
+            if (session.password_setup) showView('password');
+            else if (session.authenticated) await refresh();
+            else showView('login');
         } catch {
-            $('teacherLoginArea').hidden = false;
-            $('teacherScheduleArea').hidden = true;
+            showView('login');
+            $('teacherLoginStatus').textContent = '画面を読み込めませんでした。再読み込みしてください。';
         }
     })();
 })();

@@ -74,28 +74,56 @@ function instructorPendingSetup(): ?array {
     return null;
 }
 
-function instructorIssuePassword(int $id, string $email): void {
-    $campaign = corporateCampaign();
-    if (!instructorAssigned($campaign, $id)) fail('案件の担当講師に指定してから発行してください', 403);
-    if (!corporateEmailReady()) fail('メール送信の設定を確認してください', 503);
-    $password = bin2hex(random_bytes(12));
-    $hash = password_hash($password, PASSWORD_DEFAULT);
-    instructorAccountTransaction($id, static function (PDO $pdo, ?array $teacher) use ($id, $email, $password, $hash): void {
+function instructorRegisteredEmailTeacher(PDO $pdo, string $email): int {
+    $q = $pdo->prepare("SELECT t.id,a.active AS login_active,e.teacher_id AS email_owner,
+        e.temporary_hash IS NOT NULL AS has_invitation
+        FROM corporate_campaigns c
+        JOIN corporate_teachers ct ON ct.campaign_id=c.id AND ct.enabled=1
+        JOIN teachers t ON t.id=ct.teacher_id AND t.active=1
+        LEFT JOIN teacher_logins a ON a.teacher_id=t.id
+        LEFT JOIN teacher_email_logins e ON e.teacher_id=t.id
+        LEFT JOIN settings s ON s.`key`=CONCAT('corporate_mail_teacher_',t.id)
+        WHERE c.code='tanseisha' AND BINARY LOWER(TRIM(COALESCE(e.email,s.`value`)))=BINARY ?
+        LIMIT 2");
+    $q->execute([$email]);
+    $matches = $q->fetchAll();
+    if (count($matches) !== 1) return 0;
+    $teacher = $matches[0];
+    if ($teacher['login_active'] !== null) {
+        return $teacher['login_active'] ? (int)$teacher['id'] : 0;
+    }
+    return !$teacher['email_owner'] || $teacher['has_invitation'] ? (int)$teacher['id'] : 0;
+}
+
+function instructorIssuePassword(int $id, string $email, bool $selfService = false): void {
+    if (!instructorAssigned(corporateCampaign(), $id)) {
+        throw new InstructorAccountError('案件の担当講師に指定してから発行してください', 403);
+    }
+    if (!corporateEmailReady()) throw new InstructorAccountError('メール送信の設定を確認してください', 503);
+    instructorAccountTransaction($id, static function (PDO $pdo, ?array $teacher) use ($id, $email, $selfService): void {
         if (empty($teacher['active'])) throw new InstructorAccountError('有効な先生を指定してください', 404);
-        $q = $pdo->prepare('SELECT issued_at>NOW()-INTERVAL 1 MINUTE FROM teacher_email_logins WHERE teacher_id=?');
+        if ($selfService && instructorRegisteredEmailTeacher($pdo, $email) !== $id) {
+            throw new InstructorAccountError('発行対象のメールアドレスではありません', 403);
+        }
+        $minutes = $selfService ? 5 : 1;
+        $q = $pdo->prepare("SELECT issued_at>NOW()-INTERVAL {$minutes} MINUTE
+            FROM teacher_email_logins WHERE teacher_id=?");
         $q->execute([$id]);
-        if ($q->fetchColumn()) throw new InstructorAccountError('仮パスワードを再発行できるのは1分後です', 429);
+        if ($q->fetchColumn()) throw new InstructorAccountError("仮パスワードを再発行できるのは{$minutes}分後です", 429);
 
         $q = $pdo->prepare('SELECT teacher_id FROM teacher_email_logins WHERE email=?');
         $q->execute([$email]);
         $owner = $q->fetchColumn();
         if ($owner && (int)$owner !== $id) throw new InstructorAccountError('このメールアドレスは別の先生に登録済みです', 409);
 
+        $password = bin2hex(random_bytes(12));
+        $hash = password_hash($password, PASSWORD_DEFAULT);
         $q = $pdo->prepare('SELECT teacher_id FROM teacher_email_logins WHERE teacher_id=?');
         $q->execute([$id]);
         if ($q->fetchColumn()) {
+            $resetFailures = $selfService ? '' : ',failed_attempts=0,failed_until=NULL';
             $q = $pdo->prepare('UPDATE teacher_email_logins SET email=?,temporary_hash=?,
-                temporary_expires_at=NOW()+INTERVAL 24 HOUR,issued_at=NOW(),failed_attempts=0,failed_until=NULL WHERE teacher_id=?');
+                temporary_expires_at=NOW()+INTERVAL 24 HOUR,issued_at=NOW()'.$resetFailures.' WHERE teacher_id=?');
             $q->execute([$email, $hash, $id]);
         } else {
             $q = $pdo->prepare('INSERT INTO teacher_email_logins (teacher_id,email,temporary_hash,temporary_expires_at,issued_at)
@@ -112,6 +140,23 @@ function instructorIssuePassword(int $id, string $email): void {
             throw new InstructorAccountError('メールを送信できませんでした。送信設定をご確認ください', 503);
         }
     });
+}
+
+function instructorRequestPassword(string $email): void {
+    // Suppress repeated clicks and keep the same reply for all submitted addresses.
+    if (time() - (int)($_SESSION['instructor_password_request_at'] ?? 0) < 15) return;
+    $_SESSION['instructor_password_request_at'] = time();
+    $id = instructorRegisteredEmailTeacher(instructorEmailDb(), $email);
+    if (!$id) return;
+
+    try {
+        instructorIssuePassword($id, $email, true);
+    } catch (InstructorAccountError $e) {
+        if ($e->getCode() === 503) error_log('[reserva] Instructor self-service mail delivery failed.');
+    } catch (PDOException $e) {
+        // A concurrent registration may have bound the address to another account.
+        if ((int)($e->errorInfo[1] ?? 0) !== 1062) throw $e;
+    }
 }
 
 function instructorEmailAuthentication(string $address, string $password): array {
@@ -237,11 +282,18 @@ function instructorAuthRoute(string $action, string $method): void {
     }
     if ($method !== 'POST' || !in_array($action, [
         'instructorAccountSend', 'instructorAccountDisable', 'instructorAccountSave',
-        'instructorLogin', 'instructorPasswordSet', 'instructorLogout',
+        'instructorLogin', 'instructorPasswordRequest', 'instructorPasswordSet', 'instructorLogout',
     ], true)) return;
 
     checkCsrf();
     $data = body();
+    if ($action === 'instructorPasswordRequest') {
+        $email = is_string($data['email'] ?? null) ? strtolower(trim($data['email'])) : '';
+        if (strlen($email) > 254 || !filter_var($email, FILTER_VALIDATE_EMAIL)) fail('メールアドレスをご確認ください');
+        if (!corporateEmailReady()) fail('メール送信を利用できません。事務局へご確認ください', 503);
+        instructorRequestPassword($email);
+        jsonOut(['ok' => true]);
+    }
     try {
         if (in_array($action, ['instructorAccountSend', 'instructorAccountDisable', 'instructorAccountSave'], true)) {
             requireMasterAdmin();

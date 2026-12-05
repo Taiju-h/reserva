@@ -8,6 +8,7 @@
     const dayToggle = $('teacherDayToggle');
     const batch = $('teacherBatchForm');
     const status = $('teacherSlotStatus');
+    const requestForm = $('teacherRequestForm');
     const loginForm = $('teacherLoginForm');
     const passwordForm = $('teacherPasswordForm');
     const dateFormat = new Intl.DateTimeFormat('ja-JP', {
@@ -120,6 +121,7 @@
     }
 
     function showView(view) {
+        $('teacherRequestArea').hidden = view !== 'request';
         $('teacherLoginArea').hidden = view !== 'login';
         $('teacherPasswordArea').hidden = view !== 'password';
         $('teacherScheduleArea').hidden = view !== 'schedule';
@@ -196,6 +198,45 @@
     };
     dayToggle.onclick = () => saveTime('', dayToggle.dataset.open === 'true');
 
+    $('teacherOpenLogin').onclick = () => {
+        const email = requestForm.elements.email.value.trim();
+        if (email) loginForm.elements.login_id.value = email;
+        showView('login');
+        loginForm.elements[loginForm.elements.login_id.value ? 'password' : 'login_id'].focus();
+    };
+
+    $('teacherOpenRequest').onclick = () => {
+        const login = loginForm.elements.login_id.value.trim();
+        if (login.includes('@')) requestForm.elements.email.value = login;
+        $('teacherRequestConfirmation').hidden = true;
+        $('teacherRequestStatus').textContent = '';
+        showView('request');
+        requestForm.elements.email.focus();
+    };
+
+    requestForm.onsubmit = async event => {
+        event.preventDefault();
+        const button = requestForm.querySelector('button[type="submit"]');
+        const message = $('teacherRequestStatus');
+        const email = requestForm.elements.email.value.trim();
+        button.disabled = true;
+        message.textContent = '';
+        try {
+            await api('instructorPasswordRequest', {email});
+            loginForm.elements.login_id.value = email;
+            $('teacherLoginStatus').textContent = '';
+            const confirmation = $('teacherRequestConfirmation');
+            confirmation.textContent = '登録済みのメールアドレスには仮パスワードが届きます。数分待っても届かない場合は、迷惑メールフォルダもご確認ください。';
+            confirmation.hidden = false;
+            showView('login');
+            loginForm.elements.password.focus();
+        } catch (err) {
+            message.textContent = err.message;
+        } finally {
+            button.disabled = false;
+        }
+    };
+
     loginForm.onsubmit = async event => {
         event.preventDefault();
         const button = loginForm.querySelector('button');
@@ -241,17 +282,21 @@
         }
     };
 
-    async function logout(message) {
+    async function logout(message, next = () => location.reload()) {
         message.textContent = '';
         try {
             await api('instructorLogout', {});
-            location.reload();
+            next();
         } catch (err) {
             message.textContent = err.message;
         }
     }
 
-    $('teacherPasswordCancel').onclick = () => logout($('teacherPasswordStatus'));
+    $('teacherPasswordCancel').onclick = () => logout($('teacherPasswordStatus'), () => {
+        passwordForm.reset();
+        showView('login');
+        loginForm.elements.login_id.focus();
+    });
 
     batch.onsubmit = async event => {
         event.preventDefault();
@@ -288,10 +333,10 @@
             csrf = session.csrf;
             if (session.password_setup) showView('password');
             else if (session.authenticated) await refresh();
-            else showView('login');
+            else showView('request');
         } catch {
-            showView('login');
-            $('teacherLoginStatus').textContent = '画面を読み込めませんでした。再読み込みしてください。';
+            showView('request');
+            $('teacherRequestStatus').textContent = '画面を読み込めませんでした。再読み込みしてください。';
         }
     })();
 })();

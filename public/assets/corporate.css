@@ -48,3 +48,5 @@
   .teacher-schedule-layout .teacher-calendar,.teacher-day-editor{padding:10px}
   .teacher-schedule-layout .teacher-cal-day{min-height:44px}
 }
+.teacher-auth-actions{display:flex;flex-wrap:wrap;gap:8px}
+.teacher-auth-notice{border-radius:8px;background:#e2f4ee;padding:10px 12px;line-height:1.6}

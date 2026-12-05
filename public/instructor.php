@@ -4,19 +4,38 @@ declare(strict_types=1);
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>先生専用・予約枠登録 | ハナマルキャリア</title>
 <link rel="icon" href="/?action=favicon&amp;kind=admin">
-<link rel="stylesheet" href="/assets/corporate.css?v=20261205-instructor-account">
+<link rel="stylesheet" href="/assets/corporate.css?v=20261205-self-service">
 </head><body>
 <header><a class="brand" href="/">ハナマルキャリア</a><span>先生専用・予約枠登録</span></header>
 <main>
 <section class="intro"><h1>先生の予約枠</h1><p>カレンダーから日付を選び、相談を受け付ける時間を設定できます。</p></section>
+<section class="panel teacher-auth" id="teacherRequestArea" hidden>
+<h2>仮パスワードを受け取る</h2>
+<p class="hint">初めての方は、事務局に登録したメールアドレスを入力してください。</p>
+<form id="teacherRequestForm">
+<label>メールアドレス<input type="email" name="email" inputmode="email" autocomplete="email" autocapitalize="none" spellcheck="false" maxlength="254" required></label>
+<div class="teacher-auth-actions">
+<button type="submit">仮パスワードを送る</button>
+<button type="button" class="secondary" id="teacherOpenLogin">パスワードでログイン</button>
+</div>
+<p id="teacherRequestStatus" role="alert"></p>
+</form>
+</section>
 <section class="panel teacher-auth" id="teacherLoginArea" hidden>
-<h2>先生ログイン</h2><p class="hint">初回はメールで届いた仮パスワードを入力してください。</p><form id="teacherLoginForm">
+<h2>先生ログイン</h2>
+<p class="hint">初回はメールで届いた仮パスワードを入力してください。</p>
+<p class="teacher-auth-notice" id="teacherRequestConfirmation" role="status" hidden></p>
+<form id="teacherLoginForm">
 <label>メールアドレス・ログインID<input name="login_id" type="text" inputmode="email" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="254" required></label>
 <label>パスワード<input type="password" name="password" autocomplete="current-password" required></label>
-<button type="submit">ログイン</button><p id="teacherLoginStatus" role="alert"></p>
+<div class="teacher-auth-actions">
+<button type="submit">ログイン</button>
+<button type="button" class="secondary" id="teacherOpenRequest">仮パスワードを受け取る</button>
+</div>
+<p id="teacherLoginStatus" role="alert"></p>
 </form></section>
 <section class="panel teacher-auth" id="teacherPasswordArea" hidden>
-<h2>初回パスワードの設定</h2><p class="hint">次回のログインから使うパスワードを、12文字以上で設定してください。</p>
+<h2>新しいパスワードの設定</h2><p class="hint">次回のログインから使うパスワードを、12文字以上で設定してください。</p>
 <form id="teacherPasswordForm">
 <label>新しいパスワード<input type="password" name="password" autocomplete="new-password" minlength="12" maxlength="72" required></label>
 <label>新しいパスワード（確認用）<input type="password" name="confirmation" autocomplete="new-password" minlength="12" maxlength="72" required></label>
@@ -65,4 +84,4 @@ declare(strict_types=1);
 </details>
 </div>
 </section>
-</main><script src="/assets/instructor.js?v=20261205-instructor-account" defer></script></body></html>
+</main><script src="/assets/instructor.js?v=20261205-self-service" defer></script></body></html>

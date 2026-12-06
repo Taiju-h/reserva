@@ -88,7 +88,7 @@ function instructorRoute(string $action,string $method): void {
         $now=new DateTimeImmutable('now',new DateTimeZone('Asia/Tokyo'));
         jsonOut(['teacher'=>['name'=>$teacher['name'],'id'=>$teacherId],
             'assigned'=>$assigned,'slots'=>$slots,'blocks'=>$blocks,'now'=>$now->format('Y-m-d H:i:s'),
-            'slot_times'=>$assigned?corporateSlotTimes($campaign['starts_on'],$campaign['ends_on'],includeAdditionalHours:true):[]]);
+            'slot_times'=>$assigned?corporateSlotTimes($campaign['starts_on'],$campaign['ends_on']):[]]);
     }
     if(in_array($action,['instructorScheduleSet','instructorSlotAdd'],true) && $method==='POST'){
         $teacher=instructorRequire();checkCsrf();$v=body();
@@ -100,7 +100,7 @@ function instructorRoute(string $action,string $method): void {
         $open=$newOnly?true:($v['open']??null);
         if(!is_string($date)||!preg_match('/^\d{4}-\d{2}-\d{2}$/D',$date)||
            !is_string($time)||!is_bool($open)||($newOnly&&$time==='')||
-           !corporateAllowedStart($date,$time===''?'18:00':$time,includeAdditionalHours:!$newOnly)||
+           !corporateAllowedStart($date,$time===''?'18:00':$time)||
            $date<$campaign['starts_on']||$date>$campaign['ends_on'])fail('この日時は受付対象外です');
         $now=new DateTimeImmutable('now',new DateTimeZone('Asia/Tokyo'));
         if($date<$now->format('Y-m-d')||($time!==''&&$date.' '.$time.':00'<=$now->format('Y-m-d H:i:s'))){
@@ -126,7 +126,7 @@ function instructorRoute(string $action,string $method): void {
         foreach($hours as $hour)if($hour<8||$hour>19)fail('時間の指定が不正です');
         foreach($days as $day)if($day<0||$day>6)fail('曜日の指定が不正です');
         $tz=new DateTimeZone('Asia/Tokyo');
-        $plan=corporateSlotTimes($from,$until,$hours,includeAdditionalHours:$from===$until);
+        $plan=corporateSlotTimes($from,$until,$hours);
         $now=(new DateTimeImmutable('now',$tz))->format('Y-m-d H:i:s');
         $pdo=db();corporateScheduleBlocksTable($pdo);
         $added=0;$count=0;$skipped=0;

@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 $demo=($_GET['demo']??null)==='1';
-if($demo)require_once dirname(__DIR__).'/app/corporate-policy.php';
+require_once dirname(__DIR__).'/app/corporate-policy.php';
 ?><!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>先生専用・予約枠登録 | ハナマルキャリア</title>
@@ -55,6 +55,7 @@ if($demo)require_once dirname(__DIR__).'/app/corporate-policy.php';
 <div class="teacher-bar"><h2 id="teacherWelcome"></h2><button id="teacherLogout" type="button" class="secondary"><?= $demo?'先生ログインへ':'ログアウト' ?></button></div>
 <p id="teacherLogoutStatus" role="status"></p>
 <p class="hint">丹青社 キャリア相談。1枠60分（相談50分・入れ替え10分）です。</p>
+<p class="hint"><?= CORPORATE_HOURS_NOTICE ?></p>
 <p id="teacherScheduleNotice" role="status" hidden></p>
 <div id="teacherScheduleControls" hidden>
 <div class="teacher-schedule-layout">
@@ -107,10 +108,8 @@ if($demo)require_once dirname(__DIR__).'/app/corporate-policy.php';
 </section>
 </main>
 <?php if($demo): ?>
-<script type="application/json" id="instructorDemoPlan"><?= json_encode([
-    'standard'=>corporateSlotTimes('2026-12-20','2027-02-28'),
-    'daily'=>corporateSlotTimes('2026-12-20','2027-02-28',includeAdditionalHours:true),
-],JSON_THROW_ON_ERROR) ?></script>
-<script src="/assets/instructor-demo.js?v=20261206-new-times" defer></script>
+<script type="application/json" id="instructorDemoPlan"><?= json_encode(
+    corporateSlotTimes('2026-12-20','2027-02-28'),JSON_THROW_ON_ERROR) ?></script>
+<script src="/assets/instructor-demo.js?v=20261206-booking-hours" defer></script>
 <?php endif; ?>
-<script src="/assets/instructor.js?v=20261206-new-times" defer></script></body></html>
+<script src="/assets/instructor.js?v=20261206-booking-hours" defer></script></body></html>

@@ -170,8 +170,18 @@
         showView('schedule');
         now = data.now;
         plan = data.slot_times;
-        dates = Object.keys(plan).filter(date => dayTimes(date).length > 0);
         slots = new Map(data.slots.map(slot => [slot.starts_at, slot]));
+        for (const slot of data.slots) {
+            if (slot.state !== '予約済み' || !slot.starts_at.endsWith(':00')) continue;
+            const date = slot.starts_at.slice(0, 10);
+            const time = slot.starts_at.slice(11, 16);
+            const times = plan[date];
+            if (times && !times.some(item => item.time === time)) {
+                times.push({time});
+                times.sort((left, right) => left.time.localeCompare(right.time));
+            }
+        }
+        dates = Object.keys(plan).filter(date => dayTimes(date).length > 0);
         blocks = new Set(data.blocks);
 
         const notice = $('teacherScheduleNotice');

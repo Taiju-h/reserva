@@ -40,7 +40,7 @@ function render(){
   const firstOpenDay=Object.keys(data.slot_times||{}).find(date=>date>=today())||firstDay;
   const teachers=active.map(t=>'<label class="corporate-teacher-check"><input type="checkbox" value="'+Number(t.id)+'" '+(assigned.has(Number(t.id))?'checked':'')+'><span>'+esc(t.name)+'</span></label>').join('');
   const slots=(data.slots||[]).slice(-120).map(s=>{
-    const status=s.booked_id?'予約済み':Number(s.blocked)?'受付停止':'空き';
+    const status=s.booked_id?'予約済み':s.outside_hours?'受付時間外':Number(s.blocked)?'受付停止':'空き';
     return '<tr><td>'+esc(s.starts_at)+'</td><td>'+esc(s.teacher_name)+'</td><td>'+status+'</td><td>'+
       (s.booked_id?'—':'<button type="button" class="secondary" data-remove-slot="'+Number(s.id)+'">削除</button>')+
       '</td></tr>';

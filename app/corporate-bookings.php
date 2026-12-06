@@ -39,15 +39,18 @@ function corporatePublicationBlockers(array $campaign): array {
         return $blockers;
     }
     corporateScheduleBlocksTable(db());
-    $q=db()->prepare('SELECT EXISTS(SELECT 1 FROM corporate_slots s
+    $q=db()->prepare('SELECT s.starts_at,s.ends_at FROM corporate_slots s
         JOIN corporate_teachers ct ON ct.campaign_id=s.campaign_id AND ct.teacher_id=s.teacher_id
         JOIN teachers t ON t.id=ct.teacher_id
         WHERE s.campaign_id=? AND ct.enabled=1 AND t.active=1 AND s.booked_id IS NULL AND s.starts_at>NOW()
           AND NOT EXISTS (SELECT 1 FROM corporate_schedule_blocks bl
             WHERE bl.campaign_id=s.campaign_id AND bl.teacher_id=s.teacher_id
-              AND bl.starts_at IN (s.starts_at,CAST(DATE(s.starts_at) AS DATETIME))))');
+              AND bl.starts_at IN (s.starts_at,CAST(DATE(s.starts_at) AS DATETIME)))');
     $q->execute([$campaign['id']]);
-    if(!(int)$q->fetchColumn())$blockers[]='担当講師の今後の空き枠を登録してください';
+    while($slot=$q->fetch()){
+        if(corporateAllowedInterval($slot['starts_at'],$slot['ends_at']))return $blockers;
+    }
+    $blockers[]='担当講師の今後の空き枠を登録してください';
     return $blockers;
 }
 require_once __DIR__.'/corporate-policy.php';
@@ -90,7 +93,7 @@ function corporateAvailability(int $campaignId,int $teacherId,string $date): arr
     $pdo=db();$menuTeacher=menuTeacherExpression($pdo);
     corporateScheduleBlocksTable($pdo);
     $now=(new DateTimeImmutable('now',new DateTimeZone('Asia/Tokyo')))->format('Y-m-d H:i:s');
-    $q=$pdo->prepare("SELECT s.id,DATE_FORMAT(s.starts_at,'%H:%i') AS time
+    $q=$pdo->prepare("SELECT s.id,s.starts_at,s.ends_at
       FROM corporate_slots s WHERE s.campaign_id=? AND s.teacher_id=? AND DATE(s.starts_at)=?
       AND s.starts_at>? AND s.booked_id IS NULL
       AND NOT EXISTS (SELECT 1 FROM corporate_schedule_blocks bl
@@ -109,8 +112,13 @@ function corporateAvailability(int $campaignId,int $teacherId,string $date): arr
            AND b.starts_at<s.ends_at AND b.ends_at>s.starts_at
        ) ORDER BY s.starts_at");
     $q->execute([$campaignId,$teacherId,$date,$now,corporateMeetingCapacity()]);
-    return array_values(array_filter($q->fetchAll(PDO::FETCH_ASSOC),
-      static fn($r)=>corporateAllowedStart($date,$r['time'],includeAdditionalHours:true)));
+    $available=[];
+    foreach($q->fetchAll(PDO::FETCH_ASSOC) as $slot){
+        if(corporateAllowedInterval($slot['starts_at'],$slot['ends_at'])){
+            $available[]=['id'=>$slot['id'],'time'=>substr($slot['starts_at'],11,5)];
+        }
+    }
+    return $available;
 }
 function corporateBookingRows(int $campaignId,?bool $deleted=null): array {
     $query='SELECT b.id,b.customer_name,b.customer_email,b.customer_phone,b.status,
@@ -277,7 +285,7 @@ function corporateRoute(string $action,string $method): void {
             if(!$slot||$slot['booked_id']!==null){throw new CorporateBookingConflict('この時間はすでに予約されています');}
             $now=(new DateTimeImmutable('now',new DateTimeZone('Asia/Tokyo')))->format('Y-m-d H:i:s');
             if($slot['starts_at']<=$now||
-               !corporateAllowedInterval($slot['starts_at'],$slot['ends_at'],includeAdditionalHours:true)){
+               !corporateAllowedInterval($slot['starts_at'],$slot['ends_at'])){
                 throw new CorporateBookingConflict('この時間は受付できません');
             }
             $blocks=corporateScheduleBlocks($pdo,(int)$campaign['id'],$teacher);
@@ -368,12 +376,16 @@ function corporateRoute(string $action,string $method): void {
           $q=db()->prepare('SELECT teacher_id FROM corporate_teachers WHERE campaign_id=? AND enabled=1');
           $q->execute([$campaign['id']]);$assigned=array_map('intval',$q->fetchAll(PDO::FETCH_COLUMN));
           corporateScheduleBlocksTable(db());
-          $q=db()->prepare('SELECT s.id,s.teacher_id,t.name AS teacher_name,s.starts_at,s.booked_id,
+          $q=db()->prepare('SELECT s.id,s.teacher_id,t.name AS teacher_name,s.starts_at,s.ends_at,s.booked_id,
              EXISTS (SELECT 1 FROM corporate_schedule_blocks bl
                WHERE bl.campaign_id=s.campaign_id AND bl.teacher_id=s.teacher_id
                  AND bl.starts_at IN (s.starts_at,CAST(DATE(s.starts_at) AS DATETIME))) AS blocked
              FROM corporate_slots s JOIN teachers t ON t.id=s.teacher_id WHERE s.campaign_id=? ORDER BY s.starts_at,t.name');
           $q->execute([$campaign['id']]);$slots=$q->fetchAll();
+          foreach($slots as &$slot){
+            $slot['outside_hours']=!corporateAllowedInterval($slot['starts_at'],$slot['ends_at']);
+          }
+          unset($slot);
           $bookings=corporateBookingRows((int)$campaign['id']);
           foreach(['confirmed','completed','cancelled','no_show'] as $status){
             $counts[$status]=count(array_filter($bookings,static fn($x)=>$x['status']===$status));

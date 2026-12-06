@@ -26,6 +26,7 @@ $previewJson=$preview ? json_encode($corporatePreview,
 <h1>キャリア相談</h1>
 <p>相談実施期間は2026年12月20日〜2027年2月28日です（12月28日〜1月3日はお休み）。</p>
 <p>ご相談は1回50分です。利用者の方にお支払いは発生しません。</p>
+<p><?= CORPORATE_HOURS_NOTICE ?></p>
 <?php if($preview): ?>
 <p class="privacy"><strong>管理者プレビュー</strong>　登録済みの講師と仮の空き枠を表示します。入力内容や予約は保存されず、メールも送信されません。<br><a href="/admin?page=corporate">丹青社の管理画面へ</a></p>
 <?php endif; ?>

@@ -5,6 +5,7 @@ const CORPORATE_BOOKING_OPENS_ON='2026-12-07';
 const CORPORATE_OFFICE_CONTACT_PATH='/?inquiry=tanseisha#contact';
 const CORPORATE_CHANGE_NOTICE='キャンセル・日程変更は相談日の8日前まで承ります。7日前以降は、事務局へご相談ください。';
 const CORPORATE_REPEAT_NOTICE='3回目以降のご相談を希望される場合は、事前に丹青社の人事へご相談ください。';
+const CORPORATE_HOURS_NOTICE='平日は8:00〜10:00と18:00〜20:00、土日祝は9:00〜20:00です。';
 
 function corporateBookingIntakeStarted(?DateTimeImmutable $now=null): bool {
     $zone=new DateTimeZone('Asia/Tokyo');
@@ -15,7 +16,7 @@ function corporateBookingIntakeStarted(?DateTimeImmutable $now=null): bool {
  * Single source of truth for 丹青社 time rules. Pure logic, no DB, safe to unit-test.
  * All times are local Asia/Tokyo, one slot = 60 minutes (50 + 10).
  */
-function corporateAllowedStart(string $date,string $time,bool $includeAdditionalHours=false): bool {
+function corporateAllowedStart(string $date,string $time): bool {
     $dt=DateTimeImmutable::createFromFormat('!Y-m-d', $date, new DateTimeZone('Asia/Tokyo'));
     if(!$dt || $dt->format('Y-m-d')!==$date)return false;
     if($date<'2026-12-20'||$date>'2027-02-28')return false;
@@ -27,18 +28,19 @@ function corporateAllowedStart(string $date,string $time,bool $includeAdditional
     if($weekDay===0||$weekDay===6||in_array($date,$holidays,true)){
         return $hour>=9&&$hour<=19;
     }
-    return $includeAdditionalHours||$hour===8||$hour===18||$hour===19;
+    return in_array($hour,[8,9,18,19],true);
 }
-function corporateAllowedInterval(string $start,string $end,bool $includeAdditionalHours=false): bool {
+function corporateAllowedInterval(string $start,string $end): bool {
     $tz=new DateTimeZone('Asia/Tokyo');
     $begin=DateTimeImmutable::createFromFormat('!Y-m-d H:i:s',$start,$tz);
     $finish=DateTimeImmutable::createFromFormat('!Y-m-d H:i:s',$end,$tz);
     if(!$begin||!$finish||$begin->format('Y-m-d H:i:s')!==$start||
        $finish->format('Y-m-d H:i:s')!==$end)return false;
-    return corporateAllowedStart($begin->format('Y-m-d'),$begin->format('H:i'),$includeAdditionalHours)
+    return $begin->format('s')==='00'
+       && corporateAllowedStart($begin->format('Y-m-d'),$begin->format('H:i'))
        && $finish->getTimestamp()-$begin->getTimestamp()===3600;
 }
-function corporateSlotTimes(string $startsOn,string $endsOn,?array $hours=null,bool $includeAdditionalHours=false): array {
+function corporateSlotTimes(string $startsOn,string $endsOn,?array $hours=null): array {
     $zone=new DateTimeZone('Asia/Tokyo');
     $start=new DateTimeImmutable($startsOn,$zone);
     $end=new DateTimeImmutable($endsOn,$zone);
@@ -48,7 +50,7 @@ function corporateSlotTimes(string $startsOn,string $endsOn,?array $hours=null,b
         $date=$day->format('Y-m-d');
         foreach($hours as $hour){
             $time=sprintf('%02d:00',$hour);
-            if(corporateAllowedStart($date,$time,$includeAdditionalHours))$slots[$date][]=['id'=>$hour,'time'=>$time];
+            if(corporateAllowedStart($date,$time))$slots[$date][]=['id'=>$hour,'time'=>$time];
         }
     }
     return $slots;

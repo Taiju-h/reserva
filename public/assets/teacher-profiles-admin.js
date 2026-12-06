@@ -52,6 +52,10 @@
    master=d.qualifications||[];
    drawMaster();
  }
+ function profilePortrait(name,path){
+   return path?'<img class="hana-teacher-photo" alt="'+safe(name)+'先生の写真" src="'+safe(path)+'" loading="lazy">':
+     '<div class="hana-teacher-photo-placeholder">写真未登録</div>';
+ }
  async function showProfile(id){
    selectedTeacher=Number(id);
    const host=get('teacherProfileArea');
@@ -60,19 +64,16 @@
      const data=await api('teacherProfile',{teacher_id:id});
      const t=data.teacher,quals=data.qualifications||[];
      if(selectedTeacher!==Number(t.id))return;
-     const photo=t.photo_path?
-       '<img class="hana-teacher-photo" alt="'+safe(t.name)+'先生の写真" src="'+safe(t.photo_path)+'" loading="lazy">':
-       '<div class="hana-teacher-photo-placeholder">写真未登録</div>';
      const fieldsHtml=fields.map(([key,label])=>
        '<label>'+label+'<textarea name="'+key+'" rows="'+(key==='career'?7:3)+'">'+safe(t[key]||'')+'</textarea></label>').join('');
-     host.innerHTML='<div class="hana-profile-header"><div>'+photo+'</div><div><h3>'+safe(t.name)+'</h3>'+
+     host.innerHTML='<div class="hana-profile-header"><div id="teacherProfilePortrait">'+profilePortrait(t.name,t.photo_path)+'</div><div><h3>'+safe(t.name)+'</h3>'+
        '<p class="muted">元サイト：'+(t.source_url?'<a href="'+safe(t.source_url)+'" target="_blank" rel="noopener noreferrer">掲載元を開く</a>':'不明')+'</p>'+
        '<p class="muted">最終取得：'+safe(t.source_checked_at||'未取得')+'</p></div></div>'+
        '<form id="teacherPhotoForm" class="hana-inline-form"><input type="hidden" name="teacher_id" value="'+Number(t.id)+'">'+
        '<label>先生の写真を登録・変更（JPEG・PNG・WebP、5MB以下）<input type="file" name="photo" accept="image/jpeg,image/png,image/webp" required></label>'+
        '<button type="submit">写真を保存</button></form><p id="teacherPhotoResult" role="status"></p>'+
        '<form id="teacherProfileForm"><input type="hidden" name="teacher_id" value="'+Number(t.id)+'">'+
-       fieldsHtml+'<button type="submit">プロフィールを保存</button><p id="teacherProfileResult"></p></form>'+
+       fieldsHtml+'<button type="submit">プロフィールを保存</button><p id="teacherProfileResult" role="status"></p></form>'+
        '<h3>先生の資格（資格マスターとの紐付け）</h3><div id="linkedTeacherQualifications">'+
        (quals.length?quals.map(q=>'<div class="hana-teacher-qualification">'+safe(q.name)+
        ' <button type="button" class="secondary" data-qualification-remove="'+Number(q.id)+'">解除</button></div>').join(''):'<p class="muted">資格マスターとの紐付けは未登録です。</p>')+'</div>'+
@@ -81,26 +82,34 @@
        '</select><button type="button" id="qualificationAdd">資格を紐付け</button></div>';
      get('teacherPhotoForm').onsubmit=async e=>{
        e.preventDefault();
-       const form=e.target;const button=form.querySelector('button');button.disabled=true;
+       const form=e.currentTarget;
+       const button=form.querySelector('button');
+       const status=get('teacherPhotoResult');
+       button.disabled=true;
+       status.textContent='保存中…';
        try{
-         const response=await fetch('/?action=teacherPhotoUpload',{
-           method:'POST',credentials:'same-origin',
-           headers:{'X-CSRF-Token':csrfToken},
-           body:new FormData(form)
-         });
-         const result=await response.json();
-         if(!response.ok)throw Error(result.error||'写真の登録に失敗しました');
-         get('teacherPhotoResult').textContent='写真を登録しました。';
-         await showProfile(selectedTeacher);
-         if(window.refreshTeacherDirectory)await window.refreshTeacherDirectory();
-       }catch(err){get('teacherPhotoResult').textContent=err.message;}
+         const result=await api('teacherPhotoUpload',{},new FormData(form));
+         if(form.isConnected){
+           get('teacherProfilePortrait').innerHTML=profilePortrait(t.name,result.photo_path);
+           form.reset();
+           status.textContent='写真を登録しました。';
+         }
+         window.refreshTeacherDirectory?.().catch(()=>{});
+       }catch(err){status.textContent=err.message;}
        finally{button.disabled=false;}
      };
      get('teacherProfileForm').onsubmit=async e=>{
        e.preventDefault();
-       try{await api('teacherProfileSave',{},Object.fromEntries(new FormData(e.target)));
-         get('teacherProfileResult').textContent='保存しました。';}
-       catch(err){get('teacherProfileResult').textContent=err.message;}
+       const form=e.currentTarget;
+       const button=form.querySelector('button');
+       const status=get('teacherProfileResult');
+       button.disabled=true;
+       status.textContent='保存中…';
+       try{
+         await api('teacherProfileSave',{},Object.fromEntries(new FormData(form)));
+         status.textContent='保存しました。';
+       }catch(err){status.textContent=err.message;}
+       finally{button.disabled=false;}
      };
      get('qualificationAdd').onclick=async()=>{
        const qid=Number(get('qualificationSelect').value);if(!qid)return;

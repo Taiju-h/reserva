@@ -64,9 +64,19 @@ function menus(bool $onlyActive=true): array {
     return db()->query('SELECT * FROM menus'.($onlyActive?' WHERE active=1':'').' ORDER BY id DESC')->fetchAll();
 }
 function admin(): bool { return activeAdminSession(); }
-function requireAdmin(): void { if (!admin()) fail('管理者ログインが必要です',401); }
+function requireAdmin(): void {
+    if (!admin()) jsonOut(['error'=>'管理者ログインが必要です','code'=>'admin_login_required'],401);
+}
+function adminSessionActor(): ?string {
+    if(!admin())return null;
+    return isMasterAdmin()?'master':'staff:'.(int)$_SESSION['admin_user_id'];
+}
 function csrf(): string { if(empty($_SESSION['csrf'])) $_SESSION['csrf']=bin2hex(random_bytes(24)); return $_SESSION['csrf']; }
-function checkCsrf(): void { if (!hash_equals(csrf(),(string)($_SERVER['HTTP_X_CSRF_TOKEN']??''))) fail('CSRFトークンが不正です',403); }
+function checkCsrf(): void {
+    if (!hash_equals(csrf(),(string)($_SERVER['HTTP_X_CSRF_TOKEN']??''))) {
+        jsonOut(['error'=>'CSRFトークンが不正です','code'=>'csrf_mismatch'],403);
+    }
+}
 function body(): array { $v=json_decode(file_get_contents('php://input'),true); return is_array($v)?$v:[]; }
 function dateValid(string $d): bool { $t=DateTimeImmutable::createFromFormat('!Y-m-d',$d); return $t!==false && $t->format('Y-m-d')===$d; }
 function availability(int $menuId,string $date): array {
@@ -166,7 +176,16 @@ try {
     if($action==='stripeWebhook' && $method==='POST') stripeWebhook();
     if($action==='createCheckout' && $method==='POST') stripeRequestBooking();
     if($action==='paymentStatus' && $method==='GET') stripeStatus();
-    if($action==='config' && $method==='GET') jsonOut(['settings'=>prefs(),'menus'=>menus(),'admin'=>admin(),'master'=>isMasterAdmin(),'csrf'=>csrf(),'stripe_test_enabled'=>stripeEnabled(),'stripe_mode'=>stripeEnabled()?stripeMode():'disabled','payment_method'=>'card','media'=>mediaList()]);
+    if($action==='adminSessionStatus' && $method==='GET'){
+        header('Cache-Control: no-store');
+        jsonOut(['admin_actor'=>adminSessionActor(),'csrf'=>csrf()]);
+    }
+    if($action==='config' && $method==='GET'){
+        $actor=adminSessionActor();
+        jsonOut(['settings'=>prefs(),'menus'=>menus(),'admin'=>$actor!==null,'master'=>$actor==='master',
+          'admin_actor'=>$actor,'csrf'=>csrf(),'stripe_test_enabled'=>stripeEnabled(),
+          'stripe_mode'=>stripeEnabled()?stripeMode():'disabled','payment_method'=>'card','media'=>mediaList()]);
+    }
     if($action==='availability' && $method==='GET') jsonOut(['times'=>availability((int)($_GET['menu_id']??0),(string)($_GET['date']??''))]);
     if($action==='login' && $method==='POST'){
         checkCsrf();$data=body();$hash=setting('ADMIN_PASSWORD_HASH');
@@ -192,7 +211,14 @@ try {
             $_SESSION['last_login_failure']=time();
             fail('認証に失敗しました',401);
         }
+        $nextActor=$user?'staff:'.(int)$user['id']:'master';
+        $expectedActor=$data['expected_admin_actor']??null;
+        if($expectedActor!==null && $expectedActor!==$nextActor){
+            fail('編集を続けるには、編集を始めたときと同じ管理者でログインしてください。',409);
+        }
+        $previousActor=adminSessionActor();
         session_regenerate_id(true);
+        if($previousActor!==$nextActor)unset($_SESSION['csrf']);
         unset($_SESSION['login_attempts'],$_SESSION['last_login_failure']);
         $_SESSION['admin']=true;
         $_SESSION['admin_role']=$login==='master'?'master':'staff';
@@ -204,7 +230,7 @@ try {
         }else{
             unset($_SESSION['admin_user_id'],$_SESSION['admin_session_version']);
         }
-        jsonOut(['ok'=>true,'csrf'=>csrf(),'role'=>$_SESSION['admin_role']]);
+        jsonOut(['ok'=>true,'csrf'=>csrf(),'role'=>$_SESSION['admin_role'],'admin_actor'=>$nextActor]);
     }
     if($action==='logout' && $method==='POST'){checkCsrf();$_SESSION=[];session_destroy();jsonOut(['ok'=>true]);}
     if($action==='book' && $method==='POST'){
@@ -415,7 +441,7 @@ if(rtrim((string)parse_url($_SERVER['REQUEST_URI']??'/',PHP_URL_PATH),'/')==='/a
 <?php if($tanseishaInquiry): ?><p>変更・キャンセルのご連絡には、予約番号とご希望の内容を添えてください。</p><?php endif; ?>
 <form id="inquiryForm"><?php if($tanseishaInquiry): ?><input type="hidden" name="topic" value="tanseisha"><?php endif; ?><label>お名前</label><input name="name" maxlength="100" required><label>メールアドレス</label><input name="email" type="email" maxlength="254" required><label>お問い合わせ内容</label><textarea name="message" minlength="5" maxlength="3000" required></textarea><button type="submit">お問い合わせを送信</button><p id="inquiryResult"></p></form></section><div class="legal-links"><a href="https://reserva.be/hanamarusoudan/terms" target="_blank" rel="noopener noreferrer">現行サービスの利用規約</a><a href="https://reserva.be/hanamarusoudan/privacy" target="_blank" rel="noopener noreferrer">現行サービスのプライバシーポリシー</a><a href="https://reserva.be/hanamarusoudan/tokushohou" target="_blank" rel="noopener noreferrer">現行サービスの特商法表示</a></div></main>
 <main id="adminView" class="hidden"><div class="hero"><h1>予約管理</h1><p>予約・メニュー・営業時間を管理します。</p></div>
-<section id="loginPanel" class="panel"><h2>管理者ログイン</h2><form id="loginForm"><label for="adminLoginId">ログインID（マスターは空欄でも可）</label><input id="adminLoginId" name="login_id" autocomplete="username" placeholder="master または登録したID"><label for="password">パスワード</label><input type="password" id="password" autocomplete="current-password" required><p id="loginError"></p><button>ログイン</button></form></section>
+<section id="loginPanel" class="panel"><h2>管理者ログイン</h2><p id="adminSessionNotice" role="status" hidden></p><form id="loginForm"><label for="adminLoginId">ログインID（マスターは空欄でも可）</label><input id="adminLoginId" name="login_id" autocomplete="username" placeholder="master または登録したID"><label for="password">パスワード</label><input type="password" id="password" autocomplete="current-password" required><p id="loginError"></p><button>ログイン</button></form></section>
 <div id="dashboard" class="hidden">
 <div class="hana-admin-layout">
 <aside class="hana-admin-sidebar" aria-label="管理メニュー">
@@ -563,16 +589,62 @@ if(rtrim((string)parse_url($_SERVER['REQUEST_URI']??'/',PHP_URL_PATH),'/')==='/a
 <script src="/assets/scheduling-admin.js?v=20261123-schedule2" defer></script>
 <script src="/assets/teachers-admin.js?v=20261123-sync2" defer></script>
 <script src="/assets/admin-invitations.js?v=20261203" defer></script>
-<script src="/assets/favicon-admin.js?v=20261123-1" defer></script>
-<script src="/assets/teacher-profiles-admin.js?v=20261123-profile3" defer></script>
-<script src="/assets/site-extras.js" defer></script>
+<script src="/assets/favicon-admin.js?v=20261206-save-session" defer></script>
+<script src="/assets/teacher-profiles-admin.js?v=20261206-save-session" defer></script>
+<script src="/assets/site-extras.js?v=20261206-save-session" defer></script>
 <script src="/assets/booking-admin.js?v=20261204-notifications"></script>
 <script>
 'use strict';
 let cfg={},pickedMenu=null,pickedTime='',csrfToken='';
+let adminActor=null,adminRecoveryFocus=null,adminRecoveryScroll=0;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-async function api(action,params={},post){const q=new URLSearchParams({action,...params});const options={};if(post!==undefined){options.method='POST';options.headers={'Content-Type':'application/json','X-CSRF-Token':csrfToken};options.body=JSON.stringify(post);}const response=await fetch('/?'+q,{...options,credentials:'same-origin'});let data=await response.json();if(!response.ok)throw Error(data.error||'通信エラー');return data;}
+const isAdminPage=location.pathname.replace(/\/$/,'')==='/admin';
+const reauthMessage='管理者セッションを再確認できませんでした。入力内容や選択した写真は残っています。同じ管理者で再ログイン後、もう一度保存してください。';
+function requireAdminRelogin(){
+    csrfToken='';
+    const panel=$('loginPanel');
+    if(panel.classList.contains('hidden')){
+        adminRecoveryFocus=document.activeElement;
+        adminRecoveryScroll=window.scrollY;
+        $('dashboard').classList.add('hidden');
+        panel.classList.remove('hidden');
+        $('loginError').textContent='';
+        $('adminSessionNotice').textContent=reauthMessage;
+        $('adminSessionNotice').hidden=false;
+        $('adminLoginId').focus();
+    }
+    return Error(reauthMessage);
+}
+async function api(action,params={},post){
+    if(isAdminPage && adminActor && post!==undefined && action!=='login' && !$('adminSessionNotice').hidden){
+        throw Error(reauthMessage);
+    }
+    const q=new URLSearchParams({action,...params});
+    const options={credentials:'same-origin',cache:'no-store'};
+    if(post!==undefined){
+        options.method='POST';
+        options.headers={'X-CSRF-Token':csrfToken};
+        if(post instanceof FormData)options.body=post;
+        else{options.headers['Content-Type']='application/json';options.body=JSON.stringify(post);}
+    }
+    let response=await fetch('/?'+q,options);
+    let data=await response.json();
+    if(isAdminPage && post!==undefined && response.status===403 && data.code==='csrf_mismatch'){
+        const session=await api('adminSessionStatus');
+        if(action!=='login' && (!adminActor || session.admin_actor!==adminActor))throw requireAdminRelogin();
+        csrfToken=session.csrf;
+        options.headers['X-CSRF-Token']=csrfToken;
+        response=await fetch('/?'+q,options);
+        data=await response.json();
+    }
+    if(isAdminPage && adminActor && response.status===401 && data.code==='admin_login_required')throw requireAdminRelogin();
+    if(isAdminPage && response.status===403 && data.code==='csrf_mismatch'){
+        throw Error('保存情報を更新できませんでした。入力内容は残っています。もう一度お試しください。');
+    }
+    if(!response.ok)throw Error(data.error||'通信エラー');
+    return data;
+}
 function error(id,e){$(id).innerHTML='<div class="error">'+esc(e.message||e)+'</div>';}
 function today(){let parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());return parts;}
 function showMenus(){ $('menus').innerHTML=cfg.menus.map(m=>'<button type="button" class="menu '+(pickedMenu===Number(m.id)?'selected':'')+'" data-id="'+m.id+'">'+(cfg.media||[]).filter(x=>Number(x.menu_id)===Number(m.id)).slice(0,1).map(x=>'<img style="width:100%;max-height:180px;object-fit:cover;border-radius:8px;margin-bottom:10px" src="/?action=media&id='+Number(x.id)+'" alt="">').join('')+'<b>'+esc(m.name)+'</b>'+esc(m.description)+'<small>'+Number(m.duration)+'分 ・ '+Number(m.price).toLocaleString('ja-JP')+'円</small></button>').join('')||'予約メニューがありません';document.querySelectorAll('.menu').forEach(el=>el.onclick=()=>{pickedMenu=Number(el.dataset.id);pickedTime='';$('reservationStep').classList.remove('hidden');showMenus();loadTimes();$('reservationStep').scrollIntoView({behavior:'smooth',block:'start'});});}
@@ -638,8 +710,8 @@ async function loadTimes(){
     }catch(e){error('times',e);}
 }
 function selection(){let menu=cfg.menus?.find(m=>Number(m.id)===pickedMenu);$('selection').textContent=menu&&pickedTime?menu.name+' / '+displayJapaneseDate($('date').value)+' '+pickedTime+' / '+Number(menu.price).toLocaleString('ja-JP')+'円':'';updateReservationSummary();}
-async function init(){try{cfg=await api('config');csrfToken=cfg.csrf;$('brand').textContent=cfg.settings.site_name;$('siteTitle').textContent=cfg.settings.site_name;let adminRoute=location.pathname.replace(/\/$/,'')==='/admin';$('publicView').classList.toggle('hidden',adminRoute);$('adminView').classList.toggle('hidden',!adminRoute);
-if(adminRoute){
+async function init(){try{cfg=await api('config');csrfToken=cfg.csrf;adminActor=cfg.admin_actor;$('brand').textContent=cfg.settings.site_name;$('siteTitle').textContent=cfg.settings.site_name;$('publicView').classList.toggle('hidden',isAdminPage);$('adminView').classList.toggle('hidden',!isAdminPage);
+if(isAdminPage){
     if(cfg.admin)await dashboard();
     return;
 }
@@ -665,11 +737,27 @@ if(result.checkout_url){window.location.assign(result.checkout_url);return;}
 $('bookingForm').innerHTML='<div class="notice"><h2>予約が確定しました</h2><p>予約番号: '+result.booking_id+'</p><p>現在、自動確認メールは送信されません。予約番号と日時を控えてください。</p></div>';loadTimes();}catch(err){error('bookingError',err);$('bookBtn').disabled=false;}};
 $('loginForm').onsubmit=async e=>{
     e.preventDefault();
+    const recovering=!$('adminSessionNotice').hidden;
+    const submit=e.currentTarget.querySelector('button');
+    submit.disabled=true;
+    $('loginError').textContent='';
     try{
-        await api('login',{}, {login_id:$('adminLoginId').value,password:$('password').value});
+        const login={login_id:$('adminLoginId').value,password:$('password').value};
+        if(recovering)login.expected_admin_actor=adminActor;
+        const result=await api('login',{},login);
+        csrfToken=result.csrf;
+        adminActor=result.admin_actor;
         $('password').value='';
-        await dashboard();
+        if(recovering){
+            $('adminSessionNotice').hidden=true;
+            $('loginPanel').classList.add('hidden');
+            $('dashboard').classList.remove('hidden');
+            window.scrollTo(0,adminRecoveryScroll);
+            adminRecoveryFocus?.focus({preventScroll:true});
+            adminRecoveryFocus=null;
+        }else await dashboard();
     }catch(err){error('loginError',err);}
+    finally{submit.disabled=false;}
 };
 const adminPageNames=['bookings','manual','calendar','teachers','qualifications','scheduling','corporate','menus','media','inquiries','settings','users'];
 function adminPageFromUrl(){

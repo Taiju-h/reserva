@@ -18,10 +18,7 @@
       const payload=new FormData(form);payload.set('kind',kind);
       button.disabled=true;msg.textContent='保存中…';
       try{
-        const response=await fetch('/?action=faviconUpload',{method:'POST',credentials:'same-origin',
-          headers:{'X-CSRF-Token':csrfToken},body:payload});
-        const result=await response.json();
-        if(!response.ok)throw Error(result.error||'保存できませんでした');
+        await api('faviconUpload',{},payload);
         form.reset();refreshFavicons(kind);
         msg.textContent=(kind==='admin'?'管理画面':'公開サイト')+'のアイコンを更新しました。';
       }catch(e){msg.textContent='アイコン更新失敗：'+e.message;}

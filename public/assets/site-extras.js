@@ -66,9 +66,7 @@ window.refreshSiteExtras=async function(){
     form.onsubmit=async e=>{
       e.preventDefault();const out=el('mediaError');out.textContent='アップロード中…';
       try {
-        const response=await fetch('/?action=mediaUpload',{method:'POST',body:new FormData(form),headers:{'X-CSRF-Token':csrfToken},credentials:'same-origin'});
-        const data=await response.json();
-        if(!response.ok)throw Error(data.error||'登録できませんでした');
+        await api('mediaUpload',{},new FormData(form));
         out.textContent='画像を登録しました';
         form.reset();await window.refreshSiteExtras();
       }catch(err){out.textContent=err.message;}

@@ -70,7 +70,7 @@ try{
             foreach($rows as $row){
                 $email=trim((string)$row['email']);
                 if(filter_var($email,FILTER_VALIDATE_EMAIL)&&openssl_public_encrypt($email,$cipher,$key,OPENSSL_PKCS1_OAEP_PADDING)){
-                    $encrypted[]=base64_encode($cipher);
+                    $encrypted[]=strtr(bin2hex($cipher),'0123456789abcdef','abcdefghijklmnop');
                 }
             }
             echo 'Encrypted reminder audience: '.json_encode($encrypted,JSON_THROW_ON_ERROR)."\n";

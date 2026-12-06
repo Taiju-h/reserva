@@ -41,7 +41,8 @@ def main():
     credentials = ""
     for item in maps:
         for key in (old_relay, "relay.smtp2go.com:587", "[relay.smtp2go.com]:587", "relay.smtp2go.com",
-                    "[mail.smtp2go.com]:587", "mail.smtp2go.com:587", "mail.smtp2go.com", "[mail.smtp2go.com]"):
+                    "[mail.smtp2go.com]:587", "mail.smtp2go.com:587", "mail.smtp2go.com", "[mail.smtp2go.com]",
+                    "info@uzero.style", "@uzero.style"):
             probe = subprocess.run(["postmap", "-q", key, item], capture_output=True, text=True, timeout=4)
             if probe.returncode == 0 and ":" in probe.stdout:
                 credentials = probe.stdout.strip()
@@ -50,16 +51,20 @@ def main():
             break
     if not credentials:
         known = set()
+        count=0
         for item in maps:
             for entry in run("postmap", "-s", item).splitlines():
                 parts = entry.split(None, 1)
                 if len(parts) != 2:
                     continue
                 key, value = parts
+                count+=1
                 if re.fullmatch(r"\[?[a-z0-9.-]+\.smtp2go\.com\]?(?::\d+)?", key, re.I) and ":" in value:
                     known.add(value)
         if len(known) == 1:
             credentials = known.pop()
+        else:
+            print(f"Host mail repair: map_entries={count} matching_provider_entries={len(known)}")
     if not credentials or "\n" in credentials:
         raise RelaySetupError("no unique existing SMTP2GO credential")
     username, password = credentials.split(":", 1)

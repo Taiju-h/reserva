@@ -3,18 +3,31 @@
 const $=id=>document.getElementById(id);
 const escapeHtml=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const state={user:null,teachers:[],teacher:null,slot:null,csrf:'',requireEmailVerification:false,
-  customerReady:false,preferredSlot:null};
+  customerReady:false,preferredSlot:null,bookingPending:false};
 let overviewRequest=0;
 const overviewDateLabel=new Intl.DateTimeFormat('ja-JP',{month:'numeric',day:'numeric',weekday:'short',timeZone:'Asia/Tokyo'});
 const dateLabel=date=>overviewDateLabel.format(new Date(date+'T12:00:00+09:00'));
-async function request(action,payload){
+async function readBookingConfig(){
+  const response=await fetch('/?action=config',{credentials:'same-origin',cache:'no-store'});
+  if(!response.ok)throw Error('予約設定を読み込めません。時間をおいてもう一度お試しください。');
+  return response.json();
+}
+async function request(action,payload,retryCsrf=true){
   const response=await fetch('/?action='+encodeURIComponent(action),{
     method:'POST',credentials:'same-origin',
     headers:{'Content-Type':'application/json','X-CSRF-Token':state.csrf},
     body:JSON.stringify(payload)
   });
-  const data=await response.json();
-  if(!response.ok)throw Error(data.error||'通信に失敗しました');
+  const data=await response.json().catch(()=>null);
+  if(response.status===403&&data?.code==='csrf_mismatch'&&retryCsrf){
+    state.csrf=(await readBookingConfig()).csrf;
+    return request(action,payload,false);
+  }
+  if(!response.ok||!data){
+    const error=Error(data?.error||'通信に失敗しました。時間をおいてもう一度お試しください。');
+    error.status=response.status;
+    throw error;
+  }
   return data;
 }
 function show(page){
@@ -28,9 +41,7 @@ function show(page){
 }
 async function start(){
   try{
-    const response=await fetch('/?action=config',{credentials:'same-origin'});
-    const data=await response.json();
-    if(!response.ok)throw Error(data.error||'設定を読み込めません');
+    const data=await readBookingConfig();
     state.csrf=data.csrf;
     const policyResponse=await fetch('/?action=corporateEmailPolicy',{credentials:'same-origin'});
     if(!policyResponse.ok)throw Error('メール確認設定を取得できません');
@@ -112,6 +123,7 @@ function openTeacherProfile(teacher){
 function chooseTeacher(teacher,date,preferredSlotId){
   state.teacher=teacher;
   if(date)$('consultDate').value=date;
+  $('bookingMessage').textContent='';
   show(3);
   loadSlots(preferredSlotId);
 }
@@ -202,7 +214,6 @@ $('verificationForm').addEventListener('submit',async e=>{
 $('verificationBack').addEventListener('click',()=>show(1));
 async function loadSlots(preferredSlotId){
   state.slot=null;$('confirmBooking').disabled=true;$('chosenSlot').hidden=true;
-  $('bookingMessage').textContent='';
   const date=$('consultDate').value;
   if(!date||!state.teacher||!state.user)return;
   const teacher=state.teacher;
@@ -219,10 +230,11 @@ async function loadSlots(preferredSlotId){
     $('consultSlots').querySelectorAll('[data-slot]').forEach(btn=>btn.addEventListener('click',()=>{
       state.slot=slots.find(s=>Number(s.id)===Number(btn.dataset.slot));
       $('consultSlots').querySelectorAll('button').forEach(el=>el.classList.toggle('selected',el===btn));
+      $('bookingMessage').textContent='';
       $('chosenSlot').hidden=false;
       $('chosenSlot').textContent=state.teacher.name+'先生 / '+date+' '+state.slot.time+'〜'+
        String(Number(state.slot.time.slice(0,2))+1).padStart(2,'0')+':00';
-      $('confirmBooking').disabled=false;
+      $('confirmBooking').disabled=state.bookingPending;
     }));
     if(preferredSlotId){
       const preferred=$('consultSlots').querySelector(`[data-slot="${preferredSlotId}"]`);
@@ -233,24 +245,45 @@ async function loadSlots(preferredSlotId){
     if(date===$('consultDate').value&&teacher===state.teacher)$('consultSlots').textContent='空き枠を取得できません：'+e.message;
   }
 }
-$('consultDate').addEventListener('change',()=>loadSlots());
+$('consultDate').addEventListener('change',()=>{
+  $('bookingMessage').textContent='';
+  loadSlots();
+});
 $('backToIdentity').addEventListener('click',()=>{state.customerReady=false;show(1);});
 $('backToTeachers').addEventListener('click',()=>{state.slot=null;show(2);});
 $('confirmBooking').addEventListener('click',async()=>{
-  if(!state.user||!state.teacher||!state.slot)return;
-  const btn=$('confirmBooking');btn.disabled=true;
+  if(state.bookingPending||!state.user||!state.teacher||!state.slot)return;
+  const teacher=state.teacher;
+  const date=$('consultDate').value;
+  const slotId=Number(state.slot.id);
+  const btn=$('confirmBooking');
+  const buttonLabel=btn.textContent;
+  state.bookingPending=true;
+  btn.disabled=true;
+  btn.textContent='予約を確定しています…';
   $('bookingMessage').textContent='';
   try{
     const d=await request('corporateBook',{
-      ...state.user,teacher_id:Number(state.teacher.id),slot_id:Number(state.slot.id)
+      ...state.user,teacher_id:Number(teacher.id),slot_id:slotId
     });
-    $('confirmation').textContent='予約番号 '+d.booking_id+' / '+state.teacher.name+'先生 / '+d.date+' '+d.time+
+    $('confirmation').textContent='予約番号 '+d.booking_id+' / '+teacher.name+'先生 / '+d.date+' '+d.time+
       '開始（相談50分）。'+(d.confirmation_email_queued?'確認メールを順次お送りします。':'予約番号をお控えください。');
     show('complete');
   }catch(e){
-    $('bookingMessage').textContent=e.message;
-    await loadSlots();
-  }finally{btn.disabled=false;}
+    if(e.status===401){
+      state.customerReady=false;
+      state.preferredSlot={teacherId:Number(teacher.id),date,slotId};
+      show(1);
+      $('identityError').textContent='予約手続きが中断されました。入力内容を確認して、もう一度進んでください。';
+    }else{
+      $('bookingMessage').textContent=e.message;
+      if(e.status===409&&teacher===state.teacher&&date===$('consultDate').value)await loadSlots();
+    }
+  }finally{
+    state.bookingPending=false;
+    btn.textContent=buttonLabel;
+    btn.disabled=!state.slot;
+  }
 });
 start();
 })();

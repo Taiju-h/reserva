@@ -117,6 +117,6 @@ foreach(new DatePeriod($firstMonth,new DateInterval('P1M'),$lastMonth,DatePeriod
 </section>
 </main>
 <?php if($corporateAcceptingReservations): ?>
-<script src="/assets/corporate.js?v=20261206-availability" defer></script>
+<script src="/assets/corporate.js?v=20261207-booking" defer></script>
 <?php endif; ?>
 </body></html>

@@ -30,6 +30,24 @@ try{
         'corporate_customers','corporate_invitees','corporate_bookings'];
     $tables=$db->query('SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE()')
         ->fetchAll(PDO::FETCH_COLUMN);
+    if(in_array('--mail',$argv,true)){
+        $config=corporateEmailConfig();
+        $report=['transport'=>$config['method']??'unconfigured'];
+        $report['teachers_with_notification_address']=(int)$db->query("SELECT COUNT(*)
+            FROM corporate_campaigns c JOIN corporate_teachers ct ON ct.campaign_id=c.id AND ct.enabled=1
+            JOIN teachers t ON t.id=ct.teacher_id AND t.active=1
+            JOIN settings s ON s.`key`=CONCAT('corporate_mail_teacher_',t.id)
+            WHERE c.code='tanseisha' AND NULLIF(TRIM(s.`value`),'') IS NOT NULL")->fetchColumn();
+        $report['instructor_passwords_issued_24h']=in_array('teacher_email_logins',$tables,true)
+            ? (int)$db->query('SELECT COUNT(*) FROM teacher_email_logins WHERE issued_at>=NOW()-INTERVAL 1 DAY')->fetchColumn()
+            : 0;
+        $report['booking_mail_jobs']=in_array('corporate_booking_mail',$tables,true)
+            ? $db->query('SELECT notice,COUNT(*) AS total,COUNT(finished_at) AS submitted
+              FROM corporate_booking_mail GROUP BY notice')->fetchAll()
+            : [];
+        echo 'Application mail: '.json_encode($report,JSON_THROW_ON_ERROR)."\n";
+        exit;
+    }
     $missing=array_values(array_diff($expected,$tables));
     $report=['schema_missing'=>$missing,
         'tls_review_approved'=>($env['CORPORATE_TLS_APPROVED']??'')==='yes',

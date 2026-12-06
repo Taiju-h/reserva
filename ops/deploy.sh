@@ -100,3 +100,22 @@ docker compose --env-file /dev/null exec -T -u www-data hanamaru php -r '
   $ready=corporateEmailHostSocket()!==null&&corporateEmailSmtp(["method"=>"sendmail"],[CURLOPT_CUSTOMREQUEST=>"NOOP"]);
   echo "Application host SMTP: ".($ready?"ready":"unavailable")."\n";
 ' || true
+docker compose --env-file /dev/null exec -T -u www-data hanamaru php ops/check-corporate-readiness.php --mail 2>/dev/null || true
+if command -v postconf >/dev/null 2>&1; then
+  case "$(postconf -h relayhost 2>/dev/null || true)" in
+    *smtp2go*) echo 'Host outbound mail: SMTP2GO' ;;
+    *gmail.com*) echo 'Host outbound mail: Gmail SMTP' ;;
+    "") echo 'Host outbound mail: direct' ;;
+    *) echo 'Host outbound mail: configured relay' ;;
+  esac
+  {
+    if [[ -r /var/log/mail.log ]]; then
+      tail -n 12000 /var/log/mail.log || true
+    elif command -v journalctl >/dev/null 2>&1; then
+      journalctl -q --no-pager -o cat --since '48 hours ago' -n 12000 SYSLOG_FACILITY=2 2>/dev/null || true
+    fi
+  } | python3 ops/check-host-mail.py || true
+  if command -v postqueue >/dev/null 2>&1; then
+    postqueue -j 2>/dev/null | python3 ops/check-host-mail.py --queue || true
+  fi
+fi

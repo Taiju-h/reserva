@@ -16,11 +16,12 @@ function sendDueCorporateBookingReminders(PDO $pdo, ?callable $deliver = null): 
         $jobs = $pdo->query("SELECT b.id AS booking_id, b.customer_email, b.customer_name,
                 s.starts_at, t.name AS teacher_name,
                 COALESCE(NULLIF(address.`value`,''),login_email.email,'') AS teacher_email,
-                'reminder' AS notice, m.sent_to
+                'reminder' AS notice, m.sent_to,z.join_url AS zoom_join_url
             FROM corporate_bookings b
             JOIN corporate_campaigns c ON c.id=b.campaign_id AND c.code='tanseisha'
             JOIN corporate_slots s ON s.id=b.slot_id
             JOIN teachers t ON t.id=b.teacher_id
+            JOIN corporate_booking_zoom z ON z.booking_id=b.id AND z.join_url IS NOT NULL
             LEFT JOIN settings address ON address.`key`=CONCAT('corporate_mail_teacher_',b.teacher_id)
             LEFT JOIN teacher_email_logins login_email ON login_email.teacher_id=b.teacher_id
             LEFT JOIN booking_admin_trash trash ON trash.booking_kind='tanseisha' AND trash.booking_id=b.id

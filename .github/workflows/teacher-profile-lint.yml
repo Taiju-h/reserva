@@ -27,6 +27,8 @@ jobs:
         run: php tests/corporate-policy-test.php
       - name: Corporate email verification regression tests
         run: php tests/corporate-email-test.php
+      - name: Corporate booking notification regression tests
+        run: php tests/corporate-booking-notifications-test.php
       - name: JavaScript syntax
         run: |
           node -v

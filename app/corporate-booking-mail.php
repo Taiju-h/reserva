@@ -42,6 +42,7 @@ function corporateBookingMailMessage(array $booking,string $recipient): array {
     $subject='【ハナマルキャリア】丹青社 キャリア相談の'.$subjectSuffix;
     $details="予約番号：{$booking['booking_id']}\n担当講師：{$booking['teacher_name']}\n相談日時：".
         substr($booking['starts_at'],0,16)."（日本時間）\n相談時間：50分\n";
+    if(!$cancelled&&!empty($booking['zoom_join_url']))$details.="\nZoom参加URL：\n{$booking['zoom_join_url']}\n";
     $base=rtrim(setting('APP_URL','https://hanamaru.uzero.style'),'/');
     if($recipient==='customer'){
         $text="{$booking['customer_name']} 様\n\n丹青社 キャリア相談の{$summary}\n\n".$details;
@@ -68,14 +69,16 @@ function sendQueuedCorporateBookingMail(PDO $pdo,?callable $deliver=null): void 
             WHERE b.status='confirmed' AND s.starts_at>NOW() AND trash.booking_id IS NULL AND m.booking_id IS NULL
             ON DUPLICATE KEY UPDATE sent_to=corporate_booking_mail.sent_to");
         $admins=corporateBookingMailAddresses((string)$pdo->query("SELECT `value` FROM settings WHERE `key`='corporate_mail_admin_addresses'")->fetchColumn());
-        $jobs=$pdo->query("SELECT m.booking_id,m.notice,m.sent_to,b.customer_email,b.customer_name,
+        $jobs=$pdo->query("SELECT m.booking_id,m.notice,m.sent_to,b.customer_email,b.customer_name,z.join_url AS zoom_join_url,
                 s.starts_at,t.name AS teacher_name,COALESCE(address.`value`,'') AS teacher_email
             FROM corporate_booking_mail m JOIN corporate_bookings b ON b.id=m.booking_id
             JOIN teachers t ON t.id=b.teacher_id JOIN corporate_slots s ON s.id=b.slot_id
             LEFT JOIN settings address ON address.`key`=CONCAT('corporate_mail_teacher_',b.teacher_id)
             LEFT JOIN booking_admin_trash trash ON trash.booking_kind='tanseisha' AND trash.booking_id=b.id
+            LEFT JOIN corporate_booking_zoom z ON z.booking_id=b.id
             WHERE m.finished_at IS NULL AND m.retry_at<=NOW()
-              AND (m.notice='cancelled' OR trash.booking_id IS NULL)
+              AND (m.notice='cancelled' OR (trash.booking_id IS NULL AND
+                (b.status='cancelled' OR (s.starts_at>NOW() AND z.join_url IS NOT NULL))))
             ORDER BY m.retry_at,m.booking_id LIMIT 5")->fetchAll();
         $record=$pdo->prepare('UPDATE corporate_booking_mail SET sent_to=? WHERE booking_id=? AND notice=?');
         $finish=$pdo->prepare('UPDATE corporate_booking_mail SET finished_at=NOW() WHERE booking_id=? AND notice=?');

@@ -4,6 +4,8 @@ declare(strict_types=1);
 if(PHP_SAPI!=='cli')exit(1);
 $root=dirname(__DIR__);
 require $root.'/app/google-calendar.php';
+require $root.'/app/zoom.php';
+require $root.'/app/corporate-booking-zoom.php';
 require $root.'/app/corporate-policy.php';
 require $root.'/app/corporate-email.php';
 require $root.'/app/corporate-booking-mail.php';
@@ -41,7 +43,7 @@ function syncCorporateCalendar(PDO $pdo): void {
                 catch(RuntimeException $e){$error=$e->getMessage();}
             }
             if($error)$failure->execute([$calendarId,$booking['id'],$error]);
-            else $success->execute([$calendarId,$booking['id'],$booking['desired_state'],GOOGLE_CALENDAR_EVENT_FORMAT_VERSION]);
+            else $success->execute([$calendarId,$booking['id'],$booking['desired_state'],$booking['desired_format']]);
         }
     }finally{
         $pdo->query("SELECT RELEASE_LOCK('hanamaru-corporate-calendar')");
@@ -63,6 +65,12 @@ do{
                 PDO::ATTR_EMULATE_PREPARES=>false,PDO::ATTR_TIMEOUT=>5,
             ]);
         $pdo->exec("SET time_zone='+09:00'");
+        corporateZoomBookingTable($pdo);
+        try{
+            syncCorporateZoomBookings($pdo,$environment);
+        }catch(Throwable $e){
+            error_log('[corporate-zoom] Sync worker could not complete a cycle ('.get_class($e).')');
+        }
         try{
             sendQueuedCorporateBookingMail($pdo);
             sendDueCorporateBookingReminders($pdo);

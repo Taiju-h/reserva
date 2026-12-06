@@ -23,8 +23,15 @@ async function showZoomStatus(probe=false){
       ' ／ 同時開催の設定：'+Number(z.max_concurrent_meetings||1)+'件</p>'+
       '<p>認証情報：'+(z.configured?'登録済み':'未設定')+
       ' ／ API接続：'+(z.connection==='authenticated'?'認証成功':z.connection==='failed'?'認証失敗':z.connection==='not_configured'?'未設定':'未検証')+'</p>'+
-      '<p class="muted">会議の予約自動作成はまだ有効化されていません。現在の予約処理には影響しません。</p>'+
-      '<button type="button" id="corporateZoomProbe" class="secondary">Zoom接続をテスト</button>';
+      (z.connection==='authenticated'?'<p>会議作成権限：'+(z.can_create?'確認済み':'要確認')+
+        ' ／ 会議一覧の取得：'+(z.can_list?'成功':'失敗')+'</p>':'')+
+      '<p>'+(z.booking_integration_enabled?'予約ごとの会議を自動作成します。参加URLは予約確認メール、リマインダー、Googleカレンダーの予定に載ります。':
+        'Zoom APIの認証情報を設定してください。予約確認メールは参加URLの発行後に送信します。')+'</p>'+
+      '<p>参加URL発行済み '+Number(z.bookings.ready)+'件 ／ 発行待ち '+Number(z.bookings.pending)+'件</p>'+
+      (z.bookings.last_error?'<p class="error">Zoomで会議を発行できません。'+esc(z.bookings.last_error)+'</p>':'')+
+      '<button type="button" id="corporateZoomProbe" class="secondary">Zoom接続をテスト</button>'+
+      '<details><summary>予約確認メールの見本</summary><p><strong>'+esc(z.preview_subject)+'</strong></p>'+
+      '<textarea aria-label="予約確認メールの本文見本" readonly rows="12">'+esc(z.preview_body)+'</textarea></details>';
     document.getElementById('corporateZoomProbe').onclick=()=>showZoomStatus(true);
   }catch(e){root.textContent='Zoom設定を表示できません：'+e.message;}
 }
@@ -63,7 +70,7 @@ function render(){
     '<fieldset id="corporateCustomHours" hidden><legend>登録する開始時刻</legend><div class="corporate-hours">'+[8,9,10,11,12,13,14,15,16,17,18,19].map(h=>'<label><input type="checkbox" name="hours" value="'+h+'"> '+String(h).padStart(2,'0')+':00</label>').join('')+'</div></fieldset>'+
     '<p id="corporateSlotEstimate" class="hana-slot-estimate" role="status"></p>'+
     '<button type="submit" disabled>予約枠を登録</button></form><p id="corporateSlotsStatus" role="status"></p>'+
-    '<h3>Zoom連携</h3><div id="corporateZoomStatus" role="status">設定確認中…</div>'+
+    (data.can_manage_publication?'<h3>Zoom連携</h3><div id="corporateZoomStatus">設定確認中…</div>':'')+
     (data.can_manage_publication?'<h3>Googleカレンダー</h3><div id="corporateCalendarSettings">設定を読み込み中…</div>':'')+
     '<h3>公開状態</h3><p><strong>'+(campaign.published?(data.intake_started?'受付中':'受付開始予定 '+esc(data.intake_opens_on)):'非公開（準備中）')+'</strong></p>'+
     (data.can_manage_publication?'<h3>予約・キャンセルの通知メール</h3><div id="corporateBookingMailSettings">設定を読み込み中…</div>':'')+

@@ -582,8 +582,8 @@ if(rtrim((string)parse_url($_SERVER['REQUEST_URI']??'/',PHP_URL_PATH),'/')==='/a
 <footer>Hanamaru Reservation Platform</footer>
 <script src="/assets/operations.js?v=20261123-explain2" defer></script>
 <script src="/assets/corporate-admin.js?v=20261206-launch" defer></script>
-<script src="/assets/corporate-booking-mail.js?v=20261205-smtp" defer></script>
-<script src="/assets/corporate-calendar.js?v=20261203" defer></script>
+<script src="/assets/corporate-booking-mail.js?v=20261207-sender" defer></script>
+<script src="/assets/corporate-calendar.js?v=20261207-access" defer></script>
 <script src="/assets/instructor-admin.js?v=20261205-email" defer></script>
 <script src="/assets/corporate-roster-admin.js?v=20261126-1" defer></script>
 <script src="/assets/scheduling-admin.js?v=20261123-schedule2" defer></script>

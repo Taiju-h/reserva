@@ -8,7 +8,7 @@
             const settings = await api('corporateBookingMailSettings');
             const missing = settings.teachers.filter(teacher => !teacher.email).length;
             root.innerHTML = '<p>予約確定・キャンセル確定の通知を、予約者・担当講師・管理者へ個別に送ります。</p>' +
-                '<p>送信元：' + (settings.configured ? esc(settings.from) : '未設定') +
+                '<p>送信元：' + (settings.configured ? esc(`${settings.from_name} <${settings.from}>`) : '未設定') +
                 ' ／ 未登録の担当講師：' + missing + '名 ／ 通知待ち：' + Number(settings.pending) + '件</p>' +
                 '<form id="corporateBookingMailRecipients" method="post">' +
                 '<label>管理者の通知先（複数の場合は改行）<textarea name="admin_addresses" rows="2" maxlength="3900">' + esc(settings.admin_addresses) + '</textarea></label>' +

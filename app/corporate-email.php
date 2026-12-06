@@ -1,5 +1,7 @@
 <?php
 declare(strict_types=1);
+const CORPORATE_EMAIL_SENDER_NAME = 'ハナマルキャリア相談事務局';
+
 /**
  * Optional email ownership check for corporate attendees.
  * Enable with CORPORATE_EMAIL_VERIFICATION=required and a configured mail transport.
@@ -89,6 +91,10 @@ function corporateEmailSmtp(array $config,array $request,?array &$diagnostics=nu
         return false;
     }finally{curl_close($ch);}
 }
+function corporateEmailFromHeader(string $address): string {
+    $sender=mb_encode_mimeheader(CORPORATE_EMAIL_SENDER_NAME,'UTF-8','B',"\r\n",6);
+    return $sender.' <'.$address.'>';
+}
 function corporateEmailDeliver(string $address,string $subject,string $message,array $bcc=[]): bool {
     $config=corporateEmailConfig();
     if(!$config||!filter_var($address,FILTER_VALIDATE_EMAIL))return false;
@@ -100,7 +106,7 @@ function corporateEmailDeliver(string $address,string $subject,string $message,a
     $from=$config['from'];
     $subject=mb_encode_mimeheader(str_replace(["\r","\n"],' ',$subject),'UTF-8','B',"\r\n");
     $body=chunk_split(base64_encode($message),76,"\r\n");
-    $headers=['From'=>$from,'MIME-Version'=>'1.0','Content-Type'=>'text/plain; charset=UTF-8','Content-Transfer-Encoding'=>'base64'];
+    $headers=['From'=>corporateEmailFromHeader($from),'MIME-Version'=>'1.0','Content-Type'=>'text/plain; charset=UTF-8','Content-Transfer-Encoding'=>'base64'];
     if($config['method']==='sendmail'&&corporateEmailNativeSendmailAvailable()){
         if(count($recipients)>1)$headers['Bcc']=implode(', ',array_slice($recipients,1));
         return mail($address,$subject,$body,$headers,'-f'.escapeshellarg($from));

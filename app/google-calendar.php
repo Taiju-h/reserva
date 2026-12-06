@@ -181,8 +181,11 @@ function googleCalendarRoute(string $action,string $method): void {
         if($id===''||!$account)fail('カレンダーIDとサービスアカウントの鍵を設定してください',409);
         try{
             $token=googleCalendarAccessToken($account);
-            [$status]=googleCalendarHttp('GET',googleCalendarEventsUrl($id).'?maxResults=1&fields=kind',['Authorization: Bearer '.$token]);
+            [$status,$data]=googleCalendarHttp('GET',googleCalendarEventsUrl($id).'?maxResults=1&fields=accessRole',['Authorization: Bearer '.$token]);
             if($status!==200)fail('Googleカレンダーへ接続できません（HTTP '.$status.'）。サービスアカウントの共有設定をご確認ください',409);
+            if(!in_array($data['accessRole']??null,['writer','writerWithoutPrivateAccess','owner'],true)){
+                fail('サービスアカウントに、そのカレンダーの予定を変更できる権限を付けてください',409);
+            }
         }catch(RuntimeException $e){fail($e->getMessage(),409);}
         jsonOut(['ok'=>true]);
     }

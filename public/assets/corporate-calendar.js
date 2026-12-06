@@ -7,7 +7,10 @@
         try {
             const settings = await api('corporateCalendarStatus');
             const ready = Boolean(settings.calendar_id && settings.service_account);
-            root.innerHTML = '<p>' + (ready ? '自動登録の設定あり' : '自動登録の設定が必要です') + '</p>' +
+            const status = ready ? '自動登録の設定あり' : (settings.calendar_id
+                ? '自動登録は停止中です。サービスアカウントの鍵が未設定です。'
+                : '自動登録するGoogleカレンダーを設定してください。');
+            root.innerHTML = '<p>' + status + '</p>' +
                 (!settings.worker_running ? '<p class="error">同期処理の稼働を確認できません。</p>' : '') +
                 (settings.service_account ? '<p class="muted">サービスアカウント：' + esc(settings.service_account) + '</p>' : '') +
                 (settings.last_synced ? '<p class="muted">最終同期：' + esc(settings.last_synced) + '</p>' : '') +
@@ -41,7 +44,7 @@
                 event.target.disabled = true;
                 try {
                     await api('corporateCalendarCheck', {}, {});
-                    result.textContent = 'Googleカレンダーに接続できました。書き込み結果は予約の同期後に確認できます。';
+                    result.textContent = 'Googleカレンダーに接続でき、予定を変更する権限も確認できました。';
                 } catch (err) {
                     result.textContent = err.message;
                 } finally {

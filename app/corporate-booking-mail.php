@@ -118,7 +118,8 @@ function corporateBookingMailRoute(string $action,string $method): void {
         $admins=(string)$pdo->query("SELECT `value` FROM settings WHERE `key`='corporate_mail_admin_addresses'")->fetchColumn();
         jsonOut(['teachers'=>corporateBookingMailTeachers($pdo),'admin_addresses'=>$admins,
             'configured'=>$config!==null,'managed_by_env'=>corporateEmailConfigValid(corporateEmailEnvironmentConfig()),
-            'from'=>$config['from']??'','method'=>$config['method']??'smtp','sendmail_available'=>corporateEmailSendmailAvailable(),
+            'from'=>$config['from']??'','from_name'=>CORPORATE_EMAIL_SENDER_NAME,
+            'method'=>$config['method']??'smtp','sendmail_available'=>corporateEmailSendmailAvailable(),
             'host'=>$config['host']??'','port'=>$config['port']??587,'encryption'=>$config['encryption']??'starttls',
             'username'=>$config['username']??'','has_password'=>!empty($config['password']),
             'pending'=>(int)$pdo->query('SELECT COUNT(*) FROM corporate_booking_mail WHERE finished_at IS NULL')->fetchColumn()]);

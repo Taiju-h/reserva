@@ -23,5 +23,10 @@ expectEmail(corporateEmailVerified(['id'=>43],'person@example.com'),false,'wrong
 $_SESSION['corporate_email_verified_until']=time()-1;
 expectEmail(corporateEmailVerified($campaign,'person@example.com'),false,'expired verification rejected');
 expectEmail(corporateEmailReady(),false,'mail provider must be configured');
+expectEmail(
+    iconv_mime_decode(corporateEmailFromHeader('office@example.com'),ICONV_MIME_DECODE_STRICT,'UTF-8')
+        === 'ハナマルキャリア相談事務局 <office@example.com>',
+    true,'the mail client displays the office name beside the configured address'
+);
 if($failures)exit(1);
 echo "PASS corporate email verification session checks\n";

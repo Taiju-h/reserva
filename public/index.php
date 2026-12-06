@@ -355,7 +355,10 @@ try {
     if(in_array(parse_url($_SERVER['REQUEST_URI']??'/',PHP_URL_PATH),['/tanseisha','/tanseisha/'],true)){
         header('Cache-Control: private, no-store');
         $previewRequested=($_GET['preview']??'')==='1';
-        if($previewRequested)requireAdmin();
+        if($previewRequested&&!admin()){
+            header('Location: /admin?page=corporate&preview=tanseisha',true,302);
+            exit;
+        }
         $campaign=corporateCampaign();
         $corporateOpeningScheduled=corporateAuthorized($campaign)&&!corporateBookingIntakeStarted();
         $corporateAcceptingReservations=corporateAuthorized($campaign)&&!$corporateOpeningScheduled;
@@ -558,7 +561,7 @@ if(rtrim((string)parse_url($_SERVER['REQUEST_URI']??'/',PHP_URL_PATH),'/')==='/a
 </section></div></div></div></main>
 <footer>Hanamaru Reservation Platform</footer>
 <script src="/assets/operations.js?v=20261123-explain2" defer></script>
-<script src="/assets/corporate-admin.js?v=20261205-schedule" defer></script>
+<script src="/assets/corporate-admin.js?v=20261206-preview-entry" defer></script>
 <script src="/assets/corporate-booking-mail.js?v=20261205-smtp" defer></script>
 <script src="/assets/corporate-calendar.js?v=20261203" defer></script>
 <script src="/assets/instructor-admin.js?v=20261205-email" defer></script>
@@ -641,7 +644,18 @@ async function loadTimes(){
     }catch(e){error('times',e);}
 }
 function selection(){let menu=cfg.menus?.find(m=>Number(m.id)===pickedMenu);$('selection').textContent=menu&&pickedTime?menu.name+' / '+displayJapaneseDate($('date').value)+' '+pickedTime+' / '+Number(menu.price).toLocaleString('ja-JP')+'円':'';updateReservationSummary();}
-async function init(){try{cfg=await api('config');csrfToken=cfg.csrf;$('brand').textContent=cfg.settings.site_name;$('siteTitle').textContent=cfg.settings.site_name;let adminRoute=location.pathname.replace(/\/$/,'')==='/admin';$('publicView').classList.toggle('hidden',adminRoute);$('adminView').classList.toggle('hidden',!adminRoute);if(adminRoute){if(cfg.admin)await dashboard();return;}if(window.initSiteExtras)window.initSiteExtras();if(cfg.stripe_test_enabled){$('bookBtn').textContent=cfg.stripe_mode==='live'?'カードで支払って予約する':'Stripeテスト決済に進む';}
+function openRequestedCorporatePreview(){
+    const adminRoute=location.pathname.replace(/\/$/,'')==='/admin';
+    if(!adminRoute||new URLSearchParams(location.search).get('preview')!=='tanseisha')return false;
+    location.replace('/tanseisha?preview=1');
+    return true;
+}
+async function init(){try{cfg=await api('config');csrfToken=cfg.csrf;$('brand').textContent=cfg.settings.site_name;$('siteTitle').textContent=cfg.settings.site_name;let adminRoute=location.pathname.replace(/\/$/,'')==='/admin';$('publicView').classList.toggle('hidden',adminRoute);$('adminView').classList.toggle('hidden',!adminRoute);
+if(adminRoute){
+    if(cfg.admin&&!openRequestedCorporatePreview())await dashboard();
+    return;
+}
+if(window.initSiteExtras)window.initSiteExtras();if(cfg.stripe_test_enabled){$('bookBtn').textContent=cfg.stripe_mode==='live'?'カードで支払って予約する':'Stripeテスト決済に進む';}
 else { $('bookBtn').textContent='カード決済の設定待ち'; }
 if(new URLSearchParams(location.search).has('payment')){
     let p=new URLSearchParams(location.search);
@@ -661,7 +675,14 @@ $('date').min=today();$('date').value=today();showMenus();$('date').onchange=loa
 $('bookingForm').onsubmit=async e=>{e.preventDefault();if(!pickedMenu||!pickedTime)return;let data=Object.fromEntries(new FormData(e.target));$('bookBtn').disabled=true;$('bookingError').innerHTML='';try{const menu=cfg.menus.find(m=>Number(m.id)===pickedMenu);const paid=Number(menu?.price||0)>0;if(paid&&!cfg.stripe_test_enabled)throw new Error('カード決済がまだ設定されていないため、現在は申し込めません。');const result=await api(paid?'createCheckout':'book',{}, {...data,menu_id:pickedMenu,date:$('date').value,time:pickedTime});
 if(result.checkout_url){window.location.assign(result.checkout_url);return;}
 $('bookingForm').innerHTML='<div class="notice"><h2>予約が確定しました</h2><p>予約番号: '+result.booking_id+'</p><p>現在、自動確認メールは送信されません。予約番号と日時を控えてください。</p></div>';loadTimes();}catch(err){error('bookingError',err);$('bookBtn').disabled=false;}};
-$('loginForm').onsubmit=async e=>{e.preventDefault();try{await api('login',{}, {login_id:$('adminLoginId').value,password:$('password').value});$('password').value='';await dashboard();}catch(err){error('loginError',err);}};
+$('loginForm').onsubmit=async e=>{
+    e.preventDefault();
+    try{
+        await api('login',{}, {login_id:$('adminLoginId').value,password:$('password').value});
+        $('password').value='';
+        if(!openRequestedCorporatePreview())await dashboard();
+    }catch(err){error('loginError',err);}
+};
 const adminPageNames=['bookings','manual','calendar','teachers','qualifications','scheduling','corporate','menus','media','inquiries','settings','users'];
 function adminPageFromUrl(){
     const page=new URLSearchParams(location.search).get('page');

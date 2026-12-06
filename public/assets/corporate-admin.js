@@ -45,7 +45,8 @@ function render(){
       (s.booked_id?'—':'<button type="button" class="secondary" data-remove-slot="'+Number(s.id)+'">削除</button>')+
       '</td></tr>';
   }).join('');
-  host().innerHTML='<div class="actions hana-corporate-shortcuts"><a href="#corporateSlotsForm">予約枠を登録</a><a href="/admin?page=bookings&amp;view=tanseisha">丹青社の予約一覧</a></div>'+
+  host().innerHTML='<div class="actions hana-corporate-shortcuts"><a href="#corporateSlotsForm">予約枠を登録</a><a href="/admin?page=bookings&amp;view=tanseisha">丹青社の予約一覧</a>'+
+    (campaign.name?'<a href="/tanseisha?preview=1" target="_blank" rel="noopener">予約をテストする</a>':'')+'</div>'+
     '<h3>案件設定</h3><p class="muted">専用URL：<a target="_blank" rel="noopener noreferrer" href="/tanseisha">/tanseisha</a>　期間：2026/12/20〜2027/2/28　休業：12/28〜1/3</p>'+
     '<form id="corporateSetupForm"><label>案件名<input name="name" maxlength="150" value="'+esc(campaign.name||'丹青社 キャリア相談')+'" required></label>'+
     '<h3>参加する講師を選択</h3>'+
@@ -66,7 +67,6 @@ function render(){
     (data.can_manage_publication?'<h3>Googleカレンダー</h3><div id="corporateCalendarSettings">設定を読み込み中…</div>':'')+
     '<h3>公開状態</h3><p><strong>'+(campaign.published?(data.intake_started?'受付中':'受付開始予定 '+esc(data.intake_opens_on)):'非公開（準備中）')+'</strong></p>'+
     (data.can_manage_publication?'<h3>予約・キャンセルの通知メール</h3><div id="corporateBookingMailSettings">設定を読み込み中…</div>':'')+
-    (campaign.name?'<p><a href="/tanseisha?preview=1" target="_blank" rel="noopener">予約画面を確認する</a></p>':'')+
     (publicationBlockers.length?'<ul id="corporatePublicationBlockers">'+publicationBlockers.map(reason=>'<li>'+esc(reason)+'</li>').join('')+'</ul>':'')+
     (data.can_manage_publication&&data.publication_review_required?'<form id="corporatePublicationReview"><label><input type="checkbox" required> 個人情報の利用目的・保存・アクセス権を確認しました</label><button type="submit" class="secondary">確認を記録する</button></form><p id="corporatePublicationReviewStatus" role="status"></p>':'')+
     (data.can_manage_publication?'<button type="button" id="corporatePublish" class="secondary" '+(!campaign.name||publicationBlockers.length?'disabled':'')+'>'+(campaign.published?'予約受付を停止する':'予約受付を公開する')+'</button>':'')+

@@ -38,8 +38,8 @@ $previewJson=$preview ? json_encode($corporatePreview,
 <?php else: ?>
 <h2 id="reservationOpeningStatus">予約受付は準備中です</h2>
 <p>受付開始のご案内をお待ちください。</p>
-<p><a href="/admin?page=corporate">管理者ログイン</a></p>
 <?php endif; ?>
+<p><a href="/tanseisha?preview=1">事務局の方へ：予約をテストする</a></p>
 </section>
 <?php else: ?>
 <div class="stepbar"><span id="step1label" class="active">1. お客様情報</span><span id="step2label">2. 先生を選ぶ</span><span id="step3label">3. 日時を選ぶ</span></div>

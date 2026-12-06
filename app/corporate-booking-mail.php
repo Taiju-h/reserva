@@ -59,18 +59,29 @@ function sendQueuedCorporateBookingMail(PDO $pdo,?callable $deliver=null): void 
     if(!(int)$pdo->query("SELECT GET_LOCK('hanamaru-corporate-booking-mail',0)")->fetchColumn())return;
     try{
         corporateBookingMailTable($pdo);
+        $pdo->exec("INSERT INTO corporate_booking_mail(booking_id,notice,sent_to)
+            SELECT b.id,'confirmed','[]' FROM corporate_bookings b
+            JOIN corporate_campaigns c ON c.id=b.campaign_id AND c.code='tanseisha'
+            JOIN corporate_slots s ON s.id=b.slot_id
+            LEFT JOIN booking_admin_trash trash ON trash.booking_kind='tanseisha' AND trash.booking_id=b.id
+            LEFT JOIN corporate_booking_mail m ON m.booking_id=b.id AND m.notice='confirmed'
+            WHERE b.status='confirmed' AND s.starts_at>NOW() AND trash.booking_id IS NULL AND m.booking_id IS NULL
+            ON DUPLICATE KEY UPDATE sent_to=corporate_booking_mail.sent_to");
         $admins=corporateBookingMailAddresses((string)$pdo->query("SELECT `value` FROM settings WHERE `key`='corporate_mail_admin_addresses'")->fetchColumn());
         $jobs=$pdo->query("SELECT m.booking_id,m.notice,m.sent_to,b.customer_email,b.customer_name,
                 s.starts_at,t.name AS teacher_name,COALESCE(address.`value`,'') AS teacher_email
             FROM corporate_booking_mail m JOIN corporate_bookings b ON b.id=m.booking_id
             JOIN teachers t ON t.id=b.teacher_id JOIN corporate_slots s ON s.id=b.slot_id
             LEFT JOIN settings address ON address.`key`=CONCAT('corporate_mail_teacher_',b.teacher_id)
+            LEFT JOIN booking_admin_trash trash ON trash.booking_kind='tanseisha' AND trash.booking_id=b.id
             WHERE m.finished_at IS NULL AND m.retry_at<=NOW()
+              AND (m.notice='cancelled' OR trash.booking_id IS NULL)
             ORDER BY m.retry_at,m.booking_id LIMIT 5")->fetchAll();
         $record=$pdo->prepare('UPDATE corporate_booking_mail SET sent_to=? WHERE booking_id=? AND notice=?');
         $finish=$pdo->prepare('UPDATE corporate_booking_mail SET finished_at=NOW() WHERE booking_id=? AND notice=?');
         $retry=$pdo->prepare('UPDATE corporate_booking_mail SET retry_at=NOW()+INTERVAL 2 MINUTE WHERE booking_id=? AND notice=?');
-        $currentStatus=$pdo->prepare('SELECT status FROM corporate_bookings WHERE id=?');
+        $currentStatus=$pdo->prepare("SELECT b.status,trash.booking_id AS deleted FROM corporate_bookings b
+            LEFT JOIN booking_admin_trash trash ON trash.booking_kind='tanseisha' AND trash.booking_id=b.id WHERE b.id=?");
         $deadline=microtime(true)+20;
         foreach($jobs as $job){
             if(microtime(true)>=$deadline)break;
@@ -81,7 +92,9 @@ function sendQueuedCorporateBookingMail(PDO $pdo,?callable $deliver=null): void 
                 foreach(corporateBookingMailRecipients($job,$admins) as $address=>$recipient){
                     if($job['notice']==='confirmed'){
                         $currentStatus->execute([$job['booking_id']]);
-                        if($currentStatus->fetchColumn()==='cancelled'){$complete=true;break;}
+                        $current=$currentStatus->fetch();
+                        if(!$current||$current['status']==='cancelled'){$complete=true;break;}
+                        if($current['deleted']!==null){$complete=false;break;}
                     }
                     $hash=hash('sha256',$address);
                     if(in_array($hash,$sent,true))continue;

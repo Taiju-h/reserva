@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+const GOOGLE_CALENDAR_EVENT_FORMAT_VERSION = 2;
+
 function googleCalendarId(PDO $pdo): string {
     $q=$pdo->query("SELECT `value` FROM settings WHERE `key`='corporate_calendar_id'");
     return (string)($q->fetchColumn()?:setting('GOOGLE_CALENDAR_ID'));
@@ -69,17 +71,21 @@ function googleCalendarSyncTable(PDO $pdo): void {
         calendar_id VARCHAR(254) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
         booking_id BIGINT UNSIGNED NOT NULL,
         synced_state VARCHAR(10) NULL,
+        format_version TINYINT UNSIGNED NOT NULL DEFAULT 1,
         last_error VARCHAR(150) NULL,
         next_attempt_at DATETIME NULL,
         updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
         PRIMARY KEY(calendar_id,booking_id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+    if (!$pdo->query("SHOW COLUMNS FROM corporate_calendar_sync WHERE Field='format_version'")->fetchColumn()) {
+        $pdo->exec('ALTER TABLE corporate_calendar_sync ADD COLUMN format_version TINYINT UNSIGNED NOT NULL DEFAULT 1');
+    }
 }
 
 function googleCalendarPending(PDO $pdo,string $calendarId): array {
-    $q=$pdo->prepare("SELECT b.id,s.starts_at,s.ends_at,t.name AS teacher_name,
+    $q=$pdo->prepare("SELECT b.id,s.starts_at,s.ends_at,t.name AS teacher_name,b.customer_name,
         CASE WHEN b.status='cancelled' OR trash.booking_id IS NOT NULL THEN 'cancelled' ELSE 'confirmed' END AS desired_state,
-        sync.synced_state
+        sync.synced_state,sync.format_version
         FROM corporate_bookings b
         JOIN corporate_campaigns c ON c.id=b.campaign_id
         JOIN corporate_slots s ON s.id=b.slot_id
@@ -89,18 +95,19 @@ function googleCalendarPending(PDO $pdo,string $calendarId): array {
         WHERE c.code='tanseisha' AND (b.status IN ('confirmed','cancelled') OR trash.booking_id IS NOT NULL)
           AND (s.ends_at>NOW() OR sync.synced_state='confirmed')
           AND (sync.next_attempt_at IS NULL OR sync.next_attempt_at<=NOW())
-        HAVING synced_state IS NULL OR desired_state<>synced_state
+        HAVING synced_state IS NULL OR desired_state<>synced_state OR (format_version<? AND ends_at>NOW())
         ORDER BY b.id LIMIT 20");
-    $q->execute([$calendarId]);
+    $q->execute([$calendarId,GOOGLE_CALENDAR_EVENT_FORMAT_VERSION]);
     return $q->fetchAll();
 }
 
 function googleCalendarEvent(array $booking): array {
     $cancelled=$booking['desired_state']==='cancelled';
     $timezone=new DateTimeZone('Asia/Tokyo');
+    $customerName=trim(preg_replace('/\s+/u',' ',$booking['customer_name']));
     return [
-        'summary'=>($cancelled?'【取消】':'').'丹青社 キャリア相談｜'.$booking['teacher_name'].'先生 #'.$booking['id'],
-        'description'=>"担当：{$booking['teacher_name']}\n予約番号：{$booking['id']}",
+        'summary'=>($cancelled?'【取消】':'').'丹青社 キャリア相談｜'.$booking['teacher_name'].'先生／'.$customerName.'様 #'.$booking['id'],
+        'description'=>"担当講師：{$booking['teacher_name']}\n相談者：{$customerName}\n予約番号：{$booking['id']}",
         'start'=>['dateTime'=>(new DateTimeImmutable($booking['starts_at'],$timezone))->format(DATE_RFC3339),'timeZone'=>$timezone->getName()],
         'end'=>['dateTime'=>(new DateTimeImmutable($booking['ends_at'],$timezone))->format(DATE_RFC3339),'timeZone'=>$timezone->getName()],
         'transparency'=>$cancelled?'transparent':'opaque',

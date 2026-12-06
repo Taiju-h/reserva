@@ -34,8 +34,12 @@ function corporateBookingMailRecipients(array $booking,array $admins): array {
 
 function corporateBookingMailMessage(array $booking,string $recipient): array {
     $cancelled=$booking['notice']==='cancelled';
-    $subject='【ハナマルキャリア】丹青社 キャリア相談の'.($cancelled?'キャンセル確認':'予約確認');
-    $summary=$cancelled?'予約を取り消しました。':'予約が確定しました。';
+    [$subjectSuffix,$summary]=match($booking['notice']) {
+        'cancelled'=>['キャンセル確認','予約を取り消しました。'],
+        'reminder'=>['ご予約日時のお知らせ','ご予約日時をお知らせします。'],
+        default=>['予約確認','予約が確定しました。'],
+    };
+    $subject='【ハナマルキャリア】丹青社 キャリア相談の'.$subjectSuffix;
     $details="予約番号：{$booking['booking_id']}\n担当講師：{$booking['teacher_name']}\n相談日時：".
         substr($booking['starts_at'],0,16)."（日本時間）\n相談時間：50分\n";
     $base=rtrim(setting('APP_URL','https://hanamaru.uzero.style'),'/');

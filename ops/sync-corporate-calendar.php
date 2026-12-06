@@ -7,6 +7,7 @@ require $root.'/app/google-calendar.php';
 require $root.'/app/corporate-policy.php';
 require $root.'/app/corporate-email.php';
 require $root.'/app/corporate-booking-mail.php';
+require $root.'/app/corporate-booking-reminders.php';
 require $root.'/app/corporate-schedule-reminders.php';
 
 function setting(string $key,string $fallback=''): string {
@@ -28,8 +29,9 @@ function syncCorporateCalendar(PDO $pdo): void {
         $authError=null;$token='';
         try{$token=googleCalendarAccessToken($account);}
         catch(RuntimeException $e){$authError=$e->getMessage();}
-        $success=$pdo->prepare('INSERT INTO corporate_calendar_sync(calendar_id,booking_id,synced_state) VALUES(?,?,?)
-            ON DUPLICATE KEY UPDATE synced_state=VALUES(synced_state),last_error=NULL,next_attempt_at=NULL,updated_at=NOW()');
+        $success=$pdo->prepare('INSERT INTO corporate_calendar_sync(calendar_id,booking_id,synced_state,format_version)
+            VALUES(?,?,?,?) ON DUPLICATE KEY UPDATE synced_state=VALUES(synced_state),format_version=VALUES(format_version),
+            last_error=NULL,next_attempt_at=NULL,updated_at=NOW()');
         $failure=$pdo->prepare('INSERT INTO corporate_calendar_sync(calendar_id,booking_id,last_error,next_attempt_at)
             VALUES(?,?,?,NOW()+INTERVAL 2 MINUTE) ON DUPLICATE KEY UPDATE last_error=VALUES(last_error),next_attempt_at=VALUES(next_attempt_at)');
         foreach($bookings as $booking){
@@ -39,7 +41,7 @@ function syncCorporateCalendar(PDO $pdo): void {
                 catch(RuntimeException $e){$error=$e->getMessage();}
             }
             if($error)$failure->execute([$calendarId,$booking['id'],$error]);
-            else $success->execute([$calendarId,$booking['id'],$booking['desired_state']]);
+            else $success->execute([$calendarId,$booking['id'],$booking['desired_state'],GOOGLE_CALENDAR_EVENT_FORMAT_VERSION]);
         }
     }finally{
         $pdo->query("SELECT RELEASE_LOCK('hanamaru-corporate-calendar')");
@@ -63,6 +65,7 @@ do{
         $pdo->exec("SET time_zone='+09:00'");
         try{
             sendQueuedCorporateBookingMail($pdo);
+            sendDueCorporateBookingReminders($pdo);
             corporateScheduleReminders($pdo);
         }
         finally{syncCorporateCalendar($pdo);}

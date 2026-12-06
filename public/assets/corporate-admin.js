@@ -31,9 +31,36 @@ async function showZoomStatus(probe=false){
       '<p>参加URL発行済み '+Number(z.bookings.ready)+'件 ／ 発行待ち '+Number(z.bookings.pending)+'件</p>'+
       (z.bookings.last_error?'<p class="error">Zoomで会議を発行できません。'+esc(z.bookings.last_error)+'</p>':'')+
       '<button type="button" id="corporateZoomProbe" class="secondary">Zoom接続をテスト</button>'+
+      (z.configured?'<details'+(z.list_status===404?' open':'')+'><summary>Zoomホストを確認・変更</summary>'+
+        '<form id="corporateZoomHostForm" method="post"><label>Zoomに登録されたホストのメールアドレス'+
+        '<input type="email" name="host_email" maxlength="254" required value="'+esc(z.host_email)+'"></label>'+
+        '<button type="submit" name="verify" class="secondary">ホストを照合</button> '+
+        '<button type="submit" name="save" disabled>ホストを保存</button></form><p id="corporateZoomHostResult" role="status"></p></details>':'')+
       '<details><summary>予約確認メールの見本</summary><p><strong>'+esc(z.preview_subject)+'</strong></p>'+
       '<textarea aria-label="予約確認メールの本文見本" readonly rows="12">'+esc(z.preview_body)+'</textarea></details>';
     document.getElementById('corporateZoomProbe').onclick=()=>showZoomStatus(true);
+    const form=document.getElementById('corporateZoomHostForm');
+    if(form){
+      const verify=form.elements.verify;
+      const save=form.elements.save;
+      const message=document.getElementById('corporateZoomHostResult');
+      form.elements.host_email.oninput=()=>{save.disabled=true;message.textContent='';};
+      form.onsubmit=async event=>{
+        event.preventDefault();
+        const saving=event.submitter===save;
+        const email=form.elements.host_email.value.trim();
+        verify.disabled=save.disabled=true;
+        try{
+          await api('corporateZoomHost',{}, {host_email:email,save:saving});
+          if(saving){await showZoomStatus(true);return;}
+          if(email===form.elements.host_email.value.trim()){
+            save.disabled=false;
+            message.textContent='このアカウントで会議を取得できました。';
+          }
+        }catch(error){message.textContent=error.message;}
+        finally{verify.disabled=false;}
+      };
+    }
   }catch(e){root.textContent='Zoom設定を表示できません：'+e.message;}
 }
 function render(){

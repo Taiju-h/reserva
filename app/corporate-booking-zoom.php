@@ -50,7 +50,7 @@ function syncCorporateZoomBookings(PDO $pdo,array $env): void {
         $retry=$pdo->prepare("INSERT INTO corporate_booking_zoom (booking_id,retry_at,last_error)
             VALUES(?,NOW()+INTERVAL 2 MINUTE,?) ON DUPLICATE KEY UPDATE retry_at=VALUES(retry_at),last_error=VALUES(last_error),
             creation_attempted=IF(?,0,creation_attempted)");
-        $host=$env['ZOOM_HOST_EMAIL'];
+        $host=corporateZoomHost($pdo,$env);
         try{
             $token=zoomAccessToken($env);
         }catch(RuntimeException $error){

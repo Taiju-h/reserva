@@ -14,6 +14,10 @@ function zoomConfigured(array $env): bool {
 function corporateMeetingCapacity(): int {
     return max(1,(int)setting('ZOOM_MAX_CONCURRENT_MEETINGS','1'));
 }
+function corporateZoomHost(PDO $pdo,array $env): string {
+    return (string)($pdo->query("SELECT `value` FROM settings WHERE `key`='corporate_zoom_host'")->fetchColumn()
+        ?:($env['ZOOM_HOST_EMAIL']??''));
+}
 function zoomMeetingTopic(string $teacher,string $startsAt,int $bookingId): string {
     $d=DateTimeImmutable::createFromFormat('!Y-m-d H:i:s',$startsAt,new DateTimeZone('Asia/Tokyo'));
     if(!$d || $d->format('Y-m-d H:i:s')!==$startsAt)throw new InvalidArgumentException('Invalid meeting start');
@@ -118,13 +122,44 @@ function zoomDeleteMeeting(string $token,string $meetingId): void {
  * Credentials remain in the server-side .env.
  */
 function zoomAdminRoute(string $action,string $method): void {
+    global $env;
+    if($action==='corporateZoomHost'&&$method==='POST'){
+        requireMasterAdmin();checkCsrf();
+        $data=body();
+        $host=$data['host_email']??'';
+        if(!is_string($host)||!filter_var($host,FILTER_VALIDATE_EMAIL))fail('Zoomのホストメールアドレスをご確認ください');
+        try{
+            $token=zoomAccessToken($env);
+            zoomApi($token,'GET','/users/'.rawurlencode($host).'/meetings',null,['type'=>'scheduled','page_size'=>1]);
+        }catch(RuntimeException $error){
+            if($error->getCode()===404)fail('このメールアドレスのユーザーは、現在のZoom APIアカウントで見つかりませんでした',404);
+            fail('Zoomホストを確認できませんでした。'.$error->getMessage(),409);
+        }
+        if(!empty($data['save'])){
+            $pdo=db();
+            corporateZoomBookingTable($pdo);
+            if(!(int)$pdo->query("SELECT GET_LOCK('hanamaru-corporate-zoom',3)")->fetchColumn())fail('Zoom会議を同期中です。少し待ってから保存してください',409);
+            try{
+                if($host!==corporateZoomHost($pdo,$env)){
+                    $ambiguous=$pdo->query('SELECT 1 FROM corporate_booking_zoom WHERE creation_attempted=1 AND meeting_id IS NULL AND cancelled_at IS NULL LIMIT 1')->fetchColumn();
+                    if($ambiguous)fail('結果を確認できていない会議があるため、現在のホストを先に確認してください',409);
+                    $save=$pdo->prepare("INSERT INTO settings (`key`,`value`) VALUES ('corporate_zoom_host',?) ON DUPLICATE KEY UPDATE `value`=VALUES(`value`)");
+                    $save->execute([$host]);
+                    $pdo->exec('UPDATE corporate_booking_zoom SET retry_at=NULL,last_error=NULL WHERE creation_attempted=0 AND meeting_id IS NULL');
+                }
+            }finally{
+                $pdo->query("SELECT RELEASE_LOCK('hanamaru-corporate-zoom')");
+            }
+        }
+        jsonOut(['ok'=>true]);
+    }
     if($action!=='zoomConfigStatus' || $method!=='GET')return;
     requireMasterAdmin();
-    global $env;
     $configured=zoomConfigured($env);
-    $host=(string)($env['ZOOM_HOST_EMAIL']??'');
+    $pdo=db();
+    $host=corporateZoomHost($pdo,$env);
     $max=corporateMeetingCapacity();
-    $summary=corporateZoomBookingStatus(db());
+    $summary=corporateZoomBookingStatus($pdo);
     [$previewSubject,$previewBody]=corporateBookingMailMessage([
         'booking_id'=>'見本','notice'=>'confirmed','teacher_name'=>'担当講師','customer_name'=>'相談者',
         'starts_at'=>'2026-12-20 10:00:00','zoom_join_url'=>'予約確定後に発行される参加URL',

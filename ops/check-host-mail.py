@@ -1,7 +1,11 @@
 """Summarize the Hanamaru relay logs without returning any message or address."""
 import collections
+from concurrent.futures import ThreadPoolExecutor
 import json
 import re
+import smtplib
+import ssl
+import subprocess
 import sys
 
 
@@ -51,3 +55,40 @@ for line in lines:
 print("Host mail: inspected_log_lines=" + str(len(lines)) + " app_messages=" + str(len(tracked_ids)))
 for (status, dsn, category), count in sorted(collections.Counter(deliveries.values()).items()):
     print(f"Host mail: status={status} dsn={dsn} category={category or 'accepted'} count={count}")
+
+
+def config(name):
+    return subprocess.run(["postconf", "-h", name], capture_output=True, text=True, timeout=3).stdout.strip()
+
+
+def probe(port):
+    try:
+        with smtplib.SMTP(hostname, port, timeout=4) as client:
+            client.ehlo()
+            client.starttls(context=ssl.create_default_context())
+            client.ehlo()
+            return port, "tls-and-auth" if client.has_extn("auth") else "tls"
+    except TimeoutError:
+        return port, "timeout"
+    except ConnectionRefusedError:
+        return port, "refused"
+    except ssl.SSLError:
+        return port, "tls-failed"
+    except (OSError, smtplib.SMTPException):
+        return port, "unavailable"
+
+
+try:
+    relay = config("relayhost")
+except (OSError, subprocess.TimeoutExpired):
+    relay = ""
+match = re.fullmatch(r"\[?([a-z0-9.-]+\.smtp2go\.com)\]?(?::(\d+))?", relay, re.I)
+if match:
+    hostname = match[1]
+    current = int(match[2] or 25)
+    sasl_map = config("smtp_sasl_password_maps").split(":", 1)[0]
+    sasl_map = sasl_map if sasl_map in ("hash", "lmdb", "static", "regexp", "texthash") else "other"
+    print(f"Host relay details: port={current} sasl_map={sasl_map}")
+    with ThreadPoolExecutor() as pool:
+        for port, state in pool.map(probe, dict.fromkeys([current,2525,587])):
+            print(f"Host relay probe: port={port} result={state}")

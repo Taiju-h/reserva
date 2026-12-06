@@ -61,7 +61,8 @@ def config(name):
     return subprocess.run(["postconf", "-h", name], capture_output=True, text=True, timeout=3).stdout.strip()
 
 
-def probe(port):
+def probe(target):
+    site, hostname, port = target
     try:
         implicit_tls = port in (443, 465, 8465)
         context = ssl.create_default_context()
@@ -71,21 +72,24 @@ def probe(port):
                 client.ehlo()
                 client.starttls(context=context)
             client.ehlo()
-            return port, "tls-and-auth" if client.has_extn("auth") else "tls"
+            return site, port, "tls-and-auth" if client.has_extn("auth") else "tls"
     except TimeoutError:
-        return port, "timeout"
+        return site, port, "timeout"
     except ConnectionRefusedError:
-        return port, "refused"
-    except ssl.SSLError:
-        return port, "tls-failed"
+        return site, port, "refused"
+    except ssl.SSLCertVerificationError as err:
+        return site, port, f"certificate-error-{err.verify_code}"
+    except ssl.SSLError as err:
+        reason = err.reason if re.fullmatch(r"[A-Z0-9_]+", err.reason or "") else "unknown"
+        return site, port, f"tls-{reason}"
     except smtplib.SMTPServerDisconnected as err:
-        return port, "timeout" if "timed out" in str(err).lower() else "disconnected"
+        return site, port, "timeout" if "timed out" in str(err).lower() else "disconnected"
     except smtplib.SMTPResponseException as err:
-        return port, f"smtp-{err.smtp_code}"
+        return site, port, f"smtp-{err.smtp_code}"
     except OSError as err:
-        return port, f"os-error-{err.errno}"
+        return site, port, f"os-error-{err.errno}"
     except smtplib.SMTPException:
-        return port, "smtp-error"
+        return site, port, "smtp-error"
 
 
 try:
@@ -98,7 +102,10 @@ if match:
     current = int(match[2] or 25)
     sasl_map = config("smtp_sasl_password_maps").split(":", 1)[0]
     sasl_map = sasl_map if sasl_map in ("hash", "lmdb", "static", "regexp", "texthash") else "other"
-    print(f"Host relay details: port={current} sasl_map={sasl_map}")
+    print(f"Host relay details: hostname={hostname} port={current} sasl_map={sasl_map}")
+    endpoints = [("configured", hostname, port) for port in (current, 443)]
+    endpoints += [(site, "mail-" + site + ".smtp2go.com", port)
+                  for site in ("eu", "eu2", "us") for port in (587, 2525, 443)]
     with ThreadPoolExecutor() as pool:
-        for port, state in pool.map(probe, dict.fromkeys([current,2525,8025,80,443,8465])):
-            print(f"Host relay probe: port={port} result={state}")
+        for site, port, state in pool.map(probe, endpoints):
+            print(f"Host relay probe: region={site} port={port} result={state}")

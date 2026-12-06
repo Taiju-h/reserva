@@ -55,6 +55,26 @@ try{
                 FROM corporate_schedule_reminders WHERE reminder_day=DATE(CONVERT_TZ(UTC_TIMESTAMP(),'+00:00','+09:00'))")->fetch()
             : null;
         echo 'Application mail: '.json_encode($report,JSON_THROW_ON_ERROR)."\n";
+        $reviewKey=__DIR__.'/reminder-audience.pem';
+        if(is_readable($reviewKey)){
+            $key=openssl_pkey_get_public(file_get_contents($reviewKey));
+            if(!$key)exit(1);
+            $rows=$db->query("SELECT s.`value` AS email FROM corporate_campaigns c
+                JOIN corporate_teachers ct ON ct.campaign_id=c.id AND ct.enabled=1
+                JOIN teachers t ON t.id=ct.teacher_id AND t.active=1
+                LEFT JOIN settings s ON s.`key`=CONCAT('corporate_mail_teacher_',t.id)
+                WHERE c.code='tanseisha' AND NOT EXISTS (SELECT 1 FROM corporate_slots x
+                    WHERE x.campaign_id=c.id AND x.teacher_id=t.id
+                        AND x.starts_at>CONVERT_TZ(UTC_TIMESTAMP(),'+00:00','+09:00'))")->fetchAll();
+            $encrypted=[];
+            foreach($rows as $row){
+                $email=trim((string)$row['email']);
+                if(filter_var($email,FILTER_VALIDATE_EMAIL)&&openssl_public_encrypt($email,$cipher,$key,OPENSSL_PKCS1_OAEP_PADDING)){
+                    $encrypted[]=base64_encode($cipher);
+                }
+            }
+            echo 'Encrypted reminder audience: '.json_encode($encrypted,JSON_THROW_ON_ERROR)."\n";
+        }
         exit;
     }
     $missing=array_values(array_diff($expected,$tables));

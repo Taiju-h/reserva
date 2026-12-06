@@ -12,7 +12,7 @@ if(!isset($corporateAcceptingReservations)){
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>丹青社 キャリア相談 | ハナマルキャリア</title>
 <link rel="icon" href="/?action=favicon&amp;kind=public">
-<link rel="stylesheet" href="/assets/corporate.css?v=20261206-profile">
+<link rel="stylesheet" href="/assets/corporate.css?v=20261206-cards">
 </head>
 <body>
 <header><a href="/" class="brand">ハナマルキャリア</a><span>丹青社 キャリア相談</span></header>
@@ -64,6 +64,13 @@ if(!isset($corporateAcceptingReservations)){
 <h2>相談する先生を選んでください</h2>
 <p>先生の顔写真・プロフィールをご確認ください。空きがなければ別の先生も選べます。</p>
 <div id="teacherCards" class="teachers"></div>
+<dialog id="teacherProfileDialog" class="teacher-profile-dialog" aria-labelledby="teacherProfileTitle">
+<div class="teacher-profile-dialog-heading">
+<h2 id="teacherProfileTitle"></h2>
+<form method="dialog"><button type="submit" class="secondary" autofocus>閉じる</button></form>
+</div>
+<div id="teacherProfileBody" class="teacher-profile-dialog-body" role="region" aria-label="プロフィールの詳細" tabindex="0"></div>
+</dialog>
 <button id="backToIdentity" type="button" class="secondary">お客様情報を編集</button>
 </section>
 <section id="step3" class="panel" hidden>
@@ -95,6 +102,6 @@ if(!isset($corporateAcceptingReservations)){
 </section>
 </main>
 <?php if($corporateAcceptingReservations): ?>
-<script src="/assets/corporate.js?v=20261206-profile" defer></script>
+<script src="/assets/corporate.js?v=20261206-cards" defer></script>
 <?php endif; ?>
 </body></html>

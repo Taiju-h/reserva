@@ -1,4 +1,4 @@
-:root{font-family:system-ui,-apple-system,"Noto Sans JP",sans-serif;color:#253643;background:#f7f9f9}*{box-sizing:border-box}body{margin:0}header{display:flex;align-items:center;justify-content:space-between;background:white;border-bottom:1px solid #e2ece9;padding:16px max(18px,calc((100vw - 1050px)/2));gap:14px}header .brand{font-size:25px;font-weight:800;color:#f36747;text-decoration:none}header span{font-size:14px;color:#4e6165}main{max-width:1050px;margin:28px auto;padding:0 16px}.intro{padding:30px;background:linear-gradient(120deg,#e5f5ef,#fef0e6);border-radius:16px}.intro h1{font-size:30px;margin:10px 0}.intro p{line-height:1.8}.eyebrow{font-size:13px;font-weight:bold;color:#21776e;letter-spacing:.08em}.stepbar{display:flex;gap:10px;margin:20px 0}.stepbar span{flex:1;padding:12px 8px;border-bottom:3px solid #d9e2e2;color:#829095;font-weight:bold;text-align:center}.stepbar span.active{border-color:#258a7d;color:#17675d}.panel{background:white;border:1px solid #dde7e6;border-radius:14px;padding:28px;margin-bottom:20px;box-shadow:0 3px 14px #233a3a0a}.panel h2{font-size:23px;margin:0 0 18px}label:not(.agree){font-weight:600;display:block;margin:17px 0 5px}input:not([type=checkbox]){font:inherit;border:1px solid #bfcfcf;border-radius:8px;padding:12px;width:100%;margin-top:6px;max-width:650px}.privacy{background:#f3f8f7;border-radius:10px;padding:15px;line-height:1.8;margin:19px 0}.privacy a{color:#147b73}.agree{display:flex;gap:9px;align-items:start;margin:18px 0}.agree input{margin-top:6px}button{cursor:pointer;padding:12px 19px;background:#227e74;color:white;border:0;border-radius:9px;font:inherit;font-weight:650;margin:7px 8px 7px 0}button:hover{background:#11645d}button:disabled{background:#a7bcb8;cursor:not-allowed}.secondary{background:#e9f3f1;color:#195c55}.secondary:hover{background:#d4ece7}.teachers{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px;margin:18px 0}.teacher{border:1px solid #dae9e6;border-radius:12px;padding:16px;background:#fefefe;display:flex;flex-direction:column;align-items:start;gap:10px}.teacher img,.no-photo{width:104px;height:112px;border-radius:10px;object-fit:cover;background:#edf1ef}.no-photo{display:grid;place-items:center;color:#7b8b88;font-size:13px}.teacher h3{margin:0 0 7px}.teacher p{white-space:pre-wrap;line-height:1.55;font-size:14px;max-height:165px;overflow:auto}.teacher button{margin-top:auto}.slots{display:flex;flex-wrap:wrap;gap:9px;margin:22px 0}.slots button{min-width:106px;background:#fff;color:#14786d;border:1px solid #65afa5;margin:0}.slots button.selected{background:#168479;color:#fff}.summary{padding:17px;border-radius:10px;background:#e2f4ee;font-weight:750;font-size:21px;margin:15px 0}[hidden]{display:none!important}#bookingMessage,#identityError{color:#a33828;font-weight:600}.hint{color:#607781;line-height:1.6}@media(max-width:640px){header span{font-size:11px}.intro h1{font-size:23px}.panel{padding:18px}.stepbar span{font-size:12px}.teachers{grid-template-columns:1fr}}
+:root{font-family:system-ui,-apple-system,"Noto Sans JP",sans-serif;color:#253643;background:#f7f9f9}*{box-sizing:border-box}body{margin:0}header{display:flex;align-items:center;justify-content:space-between;background:white;border-bottom:1px solid #e2ece9;padding:16px max(18px,calc((100vw - 1050px)/2));gap:14px}header .brand{font-size:25px;font-weight:800;color:#f36747;text-decoration:none}header span{font-size:14px;color:#4e6165}main{max-width:1050px;margin:28px auto;padding:0 16px}.intro{padding:30px;background:linear-gradient(120deg,#e5f5ef,#fef0e6);border-radius:16px}.intro h1{font-size:30px;margin:10px 0}.intro p{line-height:1.8}.eyebrow{font-size:13px;font-weight:bold;color:#21776e;letter-spacing:.08em}.stepbar{display:flex;gap:10px;margin:20px 0}.stepbar span{flex:1;padding:12px 8px;border-bottom:3px solid #d9e2e2;color:#829095;font-weight:bold;text-align:center}.stepbar span.active{border-color:#258a7d;color:#17675d}.panel{background:white;border:1px solid #dde7e6;border-radius:14px;padding:28px;margin-bottom:20px;box-shadow:0 3px 14px #233a3a0a}.panel h2{font-size:23px;margin:0 0 18px}label:not(.agree){font-weight:600;display:block;margin:17px 0 5px}input:not([type=checkbox]){font:inherit;border:1px solid #bfcfcf;border-radius:8px;padding:12px;width:100%;margin-top:6px;max-width:650px}.privacy{background:#f3f8f7;border-radius:10px;padding:15px;line-height:1.8;margin:19px 0}.privacy a{color:#147b73}.agree{display:flex;gap:9px;align-items:start;margin:18px 0}.agree input{margin-top:6px}button{cursor:pointer;padding:12px 19px;background:#227e74;color:white;border:0;border-radius:9px;font:inherit;font-weight:650;margin:7px 8px 7px 0}button:hover{background:#11645d}button:disabled{background:#a7bcb8;cursor:not-allowed}.secondary{background:#e9f3f1;color:#195c55}.secondary:hover{background:#d4ece7}.slots{display:flex;flex-wrap:wrap;gap:9px;margin:22px 0}.slots button{min-width:106px;background:#fff;color:#14786d;border:1px solid #65afa5;margin:0}.slots button.selected{background:#168479;color:#fff}.summary{padding:17px;border-radius:10px;background:#e2f4ee;font-weight:750;font-size:21px;margin:15px 0}[hidden]{display:none!important}#bookingMessage,#identityError{color:#a33828;font-weight:600}.hint{color:#607781;line-height:1.6}@media(max-width:640px){header span{font-size:11px}.intro h1{font-size:23px}.panel{padding:18px}.stepbar span{font-size:12px}}
 /* Teacher self-service: clear schedule input on mobile and desktop */
 #teacherScheduleArea fieldset{border:1px solid #d9e7e2;border-radius:10px;margin:20px 0;padding:15px}
 #teacherScheduleArea legend{font-weight:700;padding:0 7px}
@@ -56,13 +56,127 @@
 .teacher-auth-actions{display:flex;flex-wrap:wrap;gap:8px}
 .teacher-auth-notice{border-radius:8px;background:#e2f4ee;padding:10px 12px;line-height:1.6}
 
-.teacher-text{width:100%;min-width:0;overflow-wrap:anywhere}
-.teacher-text h4{margin:12px 0 6px;font-size:.9rem}
-.teacher-text p{max-height:none;overflow:visible;margin:8px 0 12px}
-.teacher-qualification-labels{display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:0 0 12px;padding:0}
-.teacher-qualification-labels li{max-width:100%;padding:4px 9px;border-radius:12px;background:#e6f4ef;color:#195c55;font-size:.82rem;font-weight:650;line-height:1.5}
-.teacher-profile-details{margin:12px 0}
-.teacher-profile-details summary{color:#17675d;cursor:pointer;font-size:.9rem;font-weight:650}
+.teachers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  gap: 16px;
+  margin: 18px 0;
+}
+.teacher {
+  display: grid;
+  grid-template-rows: auto auto 1fr auto;
+  gap: 12px;
+  min-inline-size: 0;
+  padding: 16px;
+  border: 1px solid #dae9e6;
+  border-radius: 12px;
+  background: #fefefe;
+}
+.teacher-heading {
+  display: grid;
+  grid-template-columns: 4.5rem minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+}
+.teacher-heading img, .no-photo {
+  inline-size: 4.5rem;
+  block-size: 4.75rem;
+  border-radius: 9px;
+  background: #edf1ef;
+  object-fit: cover;
+  object-position: center 35%;
+}
+.no-photo { display: grid; place-items: center; color: #526965; font-size: .75rem; }
+.teacher-heading h3, .teacher-summary {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  margin: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.teacher-heading h3 { -webkit-line-clamp: 2; font-size: 1.125rem; line-height: 1.35; }
+.teacher-credentials {
+  display: grid;
+  grid-template-rows: 1.25rem auto;
+  gap: .35rem;
+  min-block-size: 5rem;
+  min-inline-size: 0;
+}
+.teacher-credentials-heading { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; }
+.teacher-credentials-heading h4 { margin: 0; font-size: .85rem; }
+.teacher-credentials-heading span { color: #4e6766; font-size: .75rem; }
+.teacher-qualification-labels {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  align-content: start;
+  gap: .25rem;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.teacher-qualification-labels li {
+  max-inline-size: 100%;
+  padding: .2rem .55rem;
+  border-radius: 7px;
+  background: #e6f4ef;
+  color: #195c55;
+  font-size: .8125rem;
+  font-weight: 650;
+  line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.teacher-summary {
+  -webkit-line-clamp: 3;
+  block-size: 4.65em;
+  font-size: .875rem;
+  line-height: 1.55;
+  white-space: pre-line;
+}
+.teacher-actions { display: grid; grid-template-rows: 2.5rem auto; gap: 6px; }
+.teacher-actions button { margin: 0; min-inline-size: 0; }
+.teacher-details-button {
+  grid-row: 1;
+  justify-self: start;
+  padding: 6px 0;
+  background: transparent;
+  color: #17675d;
+  font-size: .875rem;
+  text-decoration: underline;
+  text-underline-offset: .18em;
+}
+.teacher-details-button:hover { background: transparent; color: #10483f; }
+.teacher-availability-button { grid-row: 2; min-block-size: 44px; padding: 8px; font-size: .9rem; }
+.teacher-profile-dialog {
+  inline-size: min(calc(100% - 2rem), 38rem);
+  max-block-size: min(88vh, 42rem);
+  max-block-size: min(88dvh, 42rem);
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid #dae9e6;
+  border-radius: 12px;
+  color: inherit;
+}
+.teacher-profile-dialog[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); }
+.teacher-profile-dialog::backdrop { background: #20383570; }
+.teacher-profile-dialog-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px;
+  border-bottom: 1px solid #e2ece9;
+}
+.teacher-profile-dialog-heading h2 { min-inline-size: 0; margin: 0; font-size: 1.125rem; overflow-wrap: anywhere; }
+.teacher-profile-dialog-heading button { margin: 0; min-block-size: 44px; padding: 6px 12px; white-space: nowrap; }
+.teacher-profile-dialog-body { overflow: auto; overscroll-behavior: contain; padding: 4px 18px 18px; overflow-wrap: anywhere; }
+.teacher-profile-dialog-body h3 { margin: 16px 0 6px; font-size: .95rem; }
+.teacher-profile-dialog-body p, .teacher-profile-dialog-body ul { margin: 0; line-height: 1.75; }
+.teacher-profile-dialog-body p { white-space: pre-wrap; }
+.teacher-profile-dialog-body ul { padding-inline-start: 1.4em; }
 .teacher-profile-editor{padding:18px;margin:10px 0 22px;background:#f4f9f7;border:1px solid #dbe9e6;border-radius:12px}
 .teacher-profile-editor h3{margin:0 0 8px}
 .teacher-profile-editor textarea{display:block;width:100%;max-width:650px;margin-top:6px;padding:10px;border:1px solid #bfcfcf;border-radius:8px;font:inherit;color:inherit;resize:vertical}

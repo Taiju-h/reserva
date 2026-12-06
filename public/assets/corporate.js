@@ -59,34 +59,62 @@ $('identity').addEventListener('submit',async event=>{
 });
 function teacherCard(teacher){
   const id=Number(teacher.id);
+  const name=escapeHtml(teacher.name);
+  const summary=teacher.summary.trim();
+  const qualifications=teacher.qualifications;
+  const visibleQualifications=qualifications.slice(0,2);
+  const remaining=qualifications.length-visibleQualifications.length;
+  const hasProfile=summary||qualifications.length||teacher.career.trim()||teacher.training.trim()||teacher.message.trim();
+  return `<article class="teacher" aria-labelledby="teacher-name-${id}">
+    <div class="teacher-heading">
+      ${teacher.photo_url?`<img src="${escapeHtml(teacher.photo_url)}" alt="${name}先生の写真" loading="lazy">`:
+        '<span class="no-photo" aria-hidden="true">写真なし</span>'}
+      <h3 id="teacher-name-${id}">${name}</h3>
+    </div>
+    <div class="teacher-credentials">
+      ${visibleQualifications.length?`<div class="teacher-credentials-heading">
+        <h4>資格</h4>${remaining?`<span>ほか${remaining}件</span>`:''}</div>
+        <ul class="teacher-qualification-labels" role="list">${visibleQualifications.map(q=>`<li>${escapeHtml(q)}</li>`).join('')}</ul>`:''}
+    </div>
+    <p class="teacher-summary">${escapeHtml(summary)}</p>
+    <div class="teacher-actions">
+      ${hasProfile?`<button class="teacher-details-button" type="button" data-profile="${id}" aria-haspopup="dialog" aria-label="${name}先生の詳しいプロフィールを見る">詳しいプロフィールを見る</button>`:''}
+      <button class="teacher-availability-button" type="button" data-teacher="${id}">この先生の空き時間を探す</button>
+    </div>
+  </article>`;
+}
+function openTeacherProfile(teacher){
   const summary=teacher.summary.trim();
   const sections=[
+    ['紹介',summary],
     ['経歴',teacher.career.trim()],
     ['担当研修・専門分野',teacher.training.trim()],
     ['先生からのメッセージ',teacher.message.trim()]
-  ].filter(([,text],index)=>text&&(index!==0||text!==summary));
+  ].filter(([,text],index)=>text&&(index!==1||text!==summary));
   const qualifications=teacher.qualifications;
-  return '<article class="teacher" aria-labelledby="teacher-name-'+id+'">'+
-    (teacher.photo_url?'<img src="'+escapeHtml(teacher.photo_url)+'" alt="'+escapeHtml(teacher.name)+'先生の写真" loading="lazy">':'')+
-    '<div class="teacher-text"><h3 id="teacher-name-'+id+'">'+escapeHtml(teacher.name)+'</h3>'+
-    (qualifications.length?'<h4>資格</h4><ul class="teacher-qualification-labels">'+
-      qualifications.map(name=>'<li>'+escapeHtml(name)+'</li>').join('')+'</ul>':'')+
-    (summary?'<p>'+escapeHtml(summary)+'</p>':'')+
-    (sections.length?'<details class="teacher-profile-details"><summary>詳しいプロフィールを見る</summary>'+
-      sections.map(([heading,text])=>'<h4>'+heading+'</h4><p>'+escapeHtml(text)+'</p>').join('')+'</details>':'')+
-    '</div><button type="button" data-teacher="'+id+'">この先生の空き時間を探す</button></article>';
+  const body=$('teacherProfileBody');
+  $('teacherProfileTitle').textContent=teacher.name+'先生のプロフィール';
+  body.innerHTML=(qualifications.length?`<section><h3>資格</h3><ul>${qualifications.map(q=>`<li>${escapeHtml(q)}</li>`).join('')}</ul></section>`:'')+
+    sections.map(([heading,value])=>`<section><h3>${heading}</h3><p>${escapeHtml(value)}</p></section>`).join('');
+  $('teacherProfileDialog').showModal();
+  body.scrollTop=0;
 }
+$('teacherCards').addEventListener('click',event=>{
+  const button=event.target.closest('button[data-profile],button[data-teacher]');
+  if(!button)return;
+  const teacher=state.teachers.find(t=>Number(t.id)===Number(button.dataset.profile??button.dataset.teacher));
+  if(!teacher)return;
+  if(button.dataset.profile){openTeacherProfile(teacher);return;}
+  state.teacher=teacher;
+  state.slot=null;
+  $('selectedTeacherLabel').textContent=teacher.name+'先生の空き時間';
+  show(3);loadSlots();
+});
 async function finishIdentity(){
     const result=await request('corporateAccess',state.user);
     state.teachers=result.teachers||[];
     if(!state.teachers.length)throw Error('現在公開されている先生がいません。事務局へご確認ください');
     $('teacherCards').innerHTML=state.teachers.map(teacherCard).join('');
-    document.querySelectorAll('[data-teacher]').forEach(btn=>btn.addEventListener('click',()=>{
-      state.teacher=state.teachers.find(t=>Number(t.id)===Number(btn.dataset.teacher));
-      state.slot=null;
-      $('selectedTeacherLabel').textContent=state.teacher.name+'先生の空き時間';
-      show(3);loadSlots();
-    }));
     show(2);
 }
 $('verificationForm').addEventListener('submit',async e=>{

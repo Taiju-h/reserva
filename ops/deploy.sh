@@ -102,6 +102,7 @@ docker compose --env-file /dev/null exec -T -u www-data hanamaru php -r '
 ' || true
 docker compose --env-file /dev/null exec -T -u www-data hanamaru php ops/check-corporate-readiness.php --mail 2>/dev/null || true
 if command -v postconf >/dev/null 2>&1; then
+  python3 ops/restore-smtp2go-relay.py || true
   case "$(postconf -h relayhost 2>/dev/null || true)" in
     *smtp2go*) echo 'Host outbound mail: SMTP2GO' ;;
     *gmail.com*) echo 'Host outbound mail: Gmail SMTP' ;;

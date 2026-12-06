@@ -68,7 +68,7 @@ function corporateEmailVerified(array $campaign,string $email): bool {
        (string)($_SESSION['corporate_email_verified']??'')===$email &&
        (int)($_SESSION['corporate_email_verified_until']??0)>=time());
 }
-function corporateEmailSmtp(array $config,array $request): bool {
+function corporateEmailSmtp(array $config,array $request,?array &$diagnostics=null): bool {
     $options=[CURLOPT_CONNECTTIMEOUT=>5,CURLOPT_TIMEOUT=>12,CURLOPT_RETURNTRANSFER=>true];
     if($config['method']==='sendmail'){
         $socket=corporateEmailHostSocket();
@@ -84,7 +84,9 @@ function corporateEmailSmtp(array $config,array $request): bool {
     $ch=curl_init($url);
     if($ch===false)return false;
     try{
-        return curl_setopt_array($ch,$options+$request)&&curl_exec($ch)!==false;
+        if(curl_setopt_array($ch,$options+$request)&&curl_exec($ch)!==false)return true;
+        $diagnostics=['curl'=>curl_errno($ch),'smtp'=>(int)curl_getinfo($ch,CURLINFO_RESPONSE_CODE)];
+        return false;
     }finally{curl_close($ch);}
 }
 function corporateEmailDeliver(string $address,string $subject,string $message,array $bcc=[]): bool {

@@ -8,7 +8,8 @@ function corporateScheduleReminders(PDO $pdo,?DateTimeImmutable $now=null,?calla
     $zone=new DateTimeZone('Asia/Tokyo');
     $now=($now??new DateTimeImmutable('now',$zone))->setTimezone($zone);
     $day=$now->format('Y-m-d');
-    if($day!==getenv('HANAMARU_SCHEDULE_REMINDERS_FIRST_DAY')&&$now->format('H:i')<'11:30')return;
+    $start=getenv('HANAMARU_SCHEDULE_REMINDERS_START_ON');
+    if($now->format('H:i')<'11:30'||($start!==false&&$day<$start))return;
     $campaign=$pdo->query("SELECT id FROM corporate_campaigns
         WHERE code='tanseisha' AND published=1 AND ends_on>=CURRENT_DATE")->fetchColumn();
     if(!$campaign)return;

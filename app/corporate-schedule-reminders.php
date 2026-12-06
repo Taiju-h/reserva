@@ -2,7 +2,9 @@
 declare(strict_types=1);
 
 function corporateScheduleReminders(PDO $pdo,?DateTimeImmutable $now=null,?callable $deliver=null): void {
-    if(getenv('HANAMARU_SCHEDULE_REMINDERS')!=='yes'||!corporateEmailReady())return;
+    if(getenv('HANAMARU_SCHEDULE_REMINDERS')!=='yes')return;
+    $transport=corporateEmailConfig();
+    if(!$transport||($transport['method']==='sendmail'&&!is_file(dirname(__DIR__).'/storage/host-mail-relay-verified')))return;
     $zone=new DateTimeZone('Asia/Tokyo');
     $now=($now??new DateTimeImmutable('now',$zone))->setTimezone($zone);
     $day=$now->format('Y-m-d');

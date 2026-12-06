@@ -31,6 +31,8 @@ services:
     restart: unless-stopped
     environment:
       HANAMARU_HOST_MAIL_FROM: info@uzero.style
+      HANAMARU_SCHEDULE_REMINDERS: "yes"
+      HANAMARU_SCHEDULE_REMINDERS_FIRST_DAY: "2026-12-06"
     volumes:
       - ./:/var/www/html:ro
       - ./storage:/var/www/html/storage:ro

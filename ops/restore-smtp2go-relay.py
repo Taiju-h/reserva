@@ -65,16 +65,23 @@ def main():
             credentials = known.pop()
         else:
             print(f"Host mail repair: map_entries={count} matching_provider_entries={len(known)}")
-    if not credentials or "\n" in credentials:
-        raise RelaySetupError("no unique existing SMTP2GO credential")
-    username, password = credentials.split(":", 1)
+    if "\n" in credentials:
+        raise RelaySetupError("invalid existing credential record")
     with smtplib.SMTP(host, 587, timeout=6) as server:
         server.ehlo()
         server.starttls(context=ssl.create_default_context())
         server.ehlo()
-        server.login(username, password)
-        server.noop()
-    print("Host mail repair: official SMTP2GO relay authenticated over TLS")
+        if credentials:
+            username, password = credentials.split(":", 1)
+            server.login(username, password)
+            print("Host mail repair: official SMTP2GO relay authenticated over TLS")
+        else:
+            mail_code, _ = server.mail("info@uzero.style")
+            recipient_code = server.rcpt("postmaster@gmail.com")[0] if mail_code == 250 else 0
+            server.rset()
+            if (mail_code, recipient_code) != (250, 250):
+                raise RelaySetupError(f"no matching SMTP credential or existing IP authorization ({mail_code}/{recipient_code})")
+            print("Host mail repair: existing IP authorization accepted over TLS")
 
     config_dir = Path("/etc/postfix")
     main_config = config_dir / "main.cf"
@@ -84,21 +91,31 @@ def main():
     os.umask(0o077)
     shutil.copyfile(main_config, backup)
     relay_map = config_dir / "hanamaru_smtp2go_relay"
-    if relay_map.exists() or relay_map.with_suffix(".db").exists():
+    if credentials and (relay_map.exists() or relay_map.with_suffix(".db").exists()):
         raise RelaySetupError("replacement map already exists")
-    relay_map.write_text(new_relay + " " + credentials + "\n")
     try:
-        run("postmap", "hash:" + str(relay_map))
-        run("postconf", "-e", "relayhost=" + new_relay, "smtp_sasl_auth_enable=yes",
-            "smtp_sasl_password_maps=hash:" + str(relay_map) + ", " + old_map)
+        if credentials:
+            relay_map.write_text(new_relay + " " + credentials + "\n")
+            run("postmap", "hash:" + str(relay_map))
+            run("postconf", "-e", "relayhost=" + new_relay, "smtp_sasl_auth_enable=yes",
+                "smtp_sasl_password_maps=hash:" + str(relay_map) + ", " + old_map)
+        else:
+            run("postconf", "-e", "relayhost=" + new_relay)
         run("postfix", "check")
         run("postfix", "reload")
     except Exception:
         shutil.copyfile(backup, main_config)
         run("postfix", "reload")
-        relay_map.unlink(missing_ok=True)
-        relay_map.with_suffix(".db").unlink(missing_ok=True)
+        if credentials:
+            relay_map.unlink(missing_ok=True)
+            relay_map.with_suffix(".db").unlink(missing_ok=True)
         raise
+    marker = "storage/host-mail-relay-verified"
+    try:
+        os.close(os.open(marker, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o640))
+    except FileExistsError:
+        if not Path(marker).is_file() or Path(marker).is_symlink():
+            raise RelaySetupError("unexpected relay marker file")
 
     retried = 0
     pending = run("postqueue", "-j")

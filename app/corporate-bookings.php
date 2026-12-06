@@ -55,15 +55,16 @@ function corporatePublicationBlockers(array $campaign): array {
 }
 require_once __DIR__.'/corporate-policy.php';
 function corporateCampaignTeachers(int $campaignId): array {
-    $q=db()->prepare('SELECT t.id,t.name,COALESCE(p.summary,"") AS summary,
-         COALESCE(p.career,"") AS career,COALESCE(p.qualifications_text,"") AS qualifications_text,
-         COALESCE(p.training,"") AS training,COALESCE(p.message,"") AS message,
-         COALESCE(p.photo_path,"") AS photo_path,a.teacher_id IS NOT NULL AS has_photo_asset
+    $q=db()->prepare("SELECT t.id,t.name,COALESCE(p.summary,'') AS summary,
+         COALESCE(p.career,'') AS career,COALESCE(p.qualifications_text,'') AS qualifications_text,
+         COALESCE(p.training,'') AS training,COALESCE(p.message,'') AS message,
+         COALESCE(p.photo_path,'') AS photo_path,a.teacher_id IS NOT NULL AS has_photo_asset
        FROM corporate_teachers ct JOIN teachers t ON t.id=ct.teacher_id
        LEFT JOIN teacher_profiles p ON p.teacher_id=t.id
        LEFT JOIN teacher_photo_assets a ON a.teacher_id=t.id
-       WHERE ct.campaign_id=? AND ct.enabled=1 AND t.active=1 ORDER BY t.name');
-    $q->execute([$campaignId]);
+       WHERE ct.campaign_id=? AND ct.enabled=1 AND t.active=1
+       ORDER BY CASE WHEN REPLACE(REPLACE(t.name,' ',''),'　','')=? THEN 1 ELSE 0 END,t.name");
+    $q->execute([$campaignId,'上田晶美']);
     $teachers=$q->fetchAll(PDO::FETCH_ASSOC);
 
     $q=db()->prepare('SELECT tq.teacher_id,qm.name FROM corporate_teachers ct
@@ -92,12 +93,21 @@ function corporateTeacherName(int $teacher): ?array {
 function corporateAvailability(int $campaignId,int $teacherId,string $date): array {
     if(!dateValid($date)||$date<'2026-12-20'||$date>'2027-02-28')return [];
     if($date>='2026-12-28'&&$date<='2027-01-03')return [];
+    $until=(new DateTimeImmutable($date))->modify('+1 day')->format('Y-m-d');
+    return array_map(static fn(array $slot): array=>['id'=>$slot['id'],'time'=>$slot['time']],
+        corporateOpenSlots($campaignId,$date,$until,$teacherId));
+}
+function corporateOpenSlots(int $campaignId,string $from,string $until,?int $teacherId=null): array {
     bookingTeacherAssignments();
     $pdo=db();$menuTeacher=menuTeacherExpression($pdo);
     corporateScheduleBlocksTable($pdo);
     $now=(new DateTimeImmutable('now',new DateTimeZone('Asia/Tokyo')))->format('Y-m-d H:i:s');
-    $q=$pdo->prepare("SELECT s.id,s.starts_at,s.ends_at
-      FROM corporate_slots s WHERE s.campaign_id=? AND s.teacher_id=? AND DATE(s.starts_at)=?
+    $teacherFilter=$teacherId===null?'':' AND s.teacher_id=?';
+    $q=$pdo->prepare("SELECT s.id,s.starts_at,s.ends_at,s.teacher_id,t.name AS teacher_name
+      FROM corporate_slots s JOIN corporate_teachers ct
+        ON ct.campaign_id=s.campaign_id AND ct.teacher_id=s.teacher_id AND ct.enabled=1
+      JOIN teachers t ON t.id=s.teacher_id AND t.active=1
+      WHERE s.campaign_id=? AND s.starts_at>=? AND s.starts_at<?
       AND s.starts_at>? AND s.booked_id IS NULL
       AND NOT EXISTS (SELECT 1 FROM corporate_schedule_blocks bl
           WHERE bl.campaign_id=s.campaign_id AND bl.teacher_id=s.teacher_id
@@ -113,12 +123,15 @@ function corporateAvailability(int $campaignId,int $teacherId,string $date): arr
            (b.status IN ('confirmed','pending_review') OR
              (b.status='pending_payment' AND sp.expires_at>NOW()))
            AND b.starts_at<s.ends_at AND b.ends_at>s.starts_at
-       ) ORDER BY s.starts_at");
-    $q->execute([$campaignId,$teacherId,$date,$now,corporateMeetingCapacity()]);
+       ) $teacherFilter ORDER BY s.starts_at,t.name,s.id");
+    $params=[$campaignId,$from.' 00:00:00',$until.' 00:00:00',$now,corporateMeetingCapacity()];
+    if($teacherId!==null)$params[]=$teacherId;
+    $q->execute($params);
     $available=[];
     foreach($q->fetchAll(PDO::FETCH_ASSOC) as $slot){
         if(corporateAllowedInterval($slot['starts_at'],$slot['ends_at'])){
-            $available[]=['id'=>$slot['id'],'time'=>substr($slot['starts_at'],11,5)];
+            $available[]=['id'=>$slot['id'],'time'=>substr($slot['starts_at'],11,5),
+                'date'=>substr($slot['starts_at'],0,10),'teacher_id'=>(int)$slot['teacher_id'],'teacher_name'=>$slot['teacher_name']];
         }
     }
     return $available;
@@ -247,6 +260,18 @@ function corporateRoute(string $action,string $method): void {
         if(!$row){http_response_code(404);exit;}
         header('Content-Type: '.$row['mime']);header('X-Content-Type-Options: nosniff');header('Cache-Control: public,max-age=3600');
         echo $row['image_bytes'];exit;
+    }
+    if($action==='corporateAvailabilityOverview' && $method==='GET'){
+        header('Cache-Control: no-store');
+        $campaign=corporateCampaign();
+        requireCorporateBookingIntake($campaign);
+        $month=(string)($_GET['month']??'');
+        if(!dateValid($month.'-01'))fail('月を選択してください');
+        $start=new DateTimeImmutable($month.'-01');
+        $end=new DateTimeImmutable($campaign['ends_on']);
+        $from=max($start->format('Y-m-d'),$campaign['starts_on']);
+        $until=min($start->modify('+1 month')->format('Y-m-d'),$end->modify('+1 day')->format('Y-m-d'));
+        jsonOut(['slots'=>$from<$until?corporateOpenSlots((int)$campaign['id'],$from,$until):[]]);
     }
     if($action==='corporateAvailability' && $method==='POST'){
         checkCsrf();$v=body();$campaign=corporateCampaign();

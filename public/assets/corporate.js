@@ -2,7 +2,11 @@
 (()=>{
 const $=id=>document.getElementById(id);
 const escapeHtml=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const state={user:null,teachers:[],teacher:null,slot:null,csrf:'',requireEmailVerification:false};
+const state={user:null,teachers:[],teacher:null,slot:null,csrf:'',requireEmailVerification:false,
+  customerReady:false,preferredSlot:null};
+let overviewRequest=0;
+const overviewDateLabel=new Intl.DateTimeFormat('ja-JP',{month:'numeric',day:'numeric',weekday:'short',timeZone:'Asia/Tokyo'});
+const dateLabel=date=>overviewDateLabel.format(new Date(date+'T12:00:00+09:00'));
 async function request(action,payload){
   const response=await fetch('/?action='+encodeURIComponent(action),{
     method:'POST',credentials:'same-origin',
@@ -20,6 +24,7 @@ function show(page){
   }
   $('complete').hidden=page!=='complete';
   $('emailVerification').hidden=page!=='verify';
+  $('availabilityOverview').hidden=page==='complete';
 }
 async function start(){
   try{
@@ -35,6 +40,10 @@ async function start(){
   const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
   $('consultDate').min=today>'2026-12-20'?today:'2026-12-20';
   $('consultDate').value=$('consultDate').min;
+  const month=today.slice(0,7);
+  const choices=Array.from($('availabilityMonth').options);
+  const current=choices.find(option=>option.value>=month);
+  if(current && !$('availabilityOverview').open)$('availabilityMonth').value=current.value;
 }
 $('identity').addEventListener('submit',async event=>{
   event.preventDefault();
@@ -45,6 +54,7 @@ $('identity').addEventListener('submit',async event=>{
   try{
     const user=Object.fromEntries(new FormData(form));
     state.user=user;
+    state.customerReady=false;
     if(state.requireEmailVerification){
       await request('corporateEmailSendCode',user);
       $('verificationDestination').textContent='送信先：'+user.email;
@@ -99,22 +109,83 @@ function openTeacherProfile(teacher){
   $('teacherProfileDialog').showModal();
   body.scrollTop=0;
 }
+function chooseTeacher(teacher,date,preferredSlotId){
+  state.teacher=teacher;
+  if(date)$('consultDate').value=date;
+  show(3);
+  loadSlots(preferredSlotId);
+}
+async function loadAvailabilityOverview(){
+  const requestId=++overviewRequest;
+  const days=$('availabilityDays');
+  const status=$('availabilityOverviewStatus');
+  const month=$('availabilityMonth').value;
+  days.replaceChildren();
+  status.textContent='空き日時を確認しています…';
+  try{
+    const response=await fetch('/?'+new URLSearchParams({action:'corporateAvailabilityOverview',month}),{cache:'no-store'});
+    const result=await response.json();
+    if(requestId!==overviewRequest)return;
+    if(!response.ok)throw Error(result.error||'空き日時を取得できませんでした');
+    const daysByDate=new Map();
+    for(const slot of result.slots){
+      if(!daysByDate.has(slot.date))daysByDate.set(slot.date,[]);
+      daysByDate.get(slot.date).push(slot);
+    }
+    status.textContent=daysByDate.size?'日付を開くと、空いている時刻と先生を選べます。':'この月に予約できる日時はありません。';
+    days.innerHTML=Array.from(daysByDate,([date,slots])=>{
+      const times=new Set(slots.map(slot=>slot.time));
+      return `<details class="availability-day"><summary>${dateLabel(date)}<span>空き ${times.size}時間帯</span></summary>
+        <div class="availability-day-slots">${slots.map(slot=>`<button type="button" class="secondary" data-overview-slot="${Number(slot.id)}"
+          data-date="${escapeHtml(date)}" data-teacher="${Number(slot.teacher_id)}" data-time="${escapeHtml(slot.time)}"
+          data-name="${escapeHtml(slot.teacher_name)}">${escapeHtml(slot.time)}　${escapeHtml(slot.teacher_name)}先生</button>`).join('')}</div></details>`;
+    }).join('');
+  }catch(e){
+    if(requestId===overviewRequest)status.textContent=e.message+'。一覧を開き直すと再読み込みできます。';
+  }
+}
+$('availabilityOverview').addEventListener('toggle',()=>{
+  if($('availabilityOverview').open)loadAvailabilityOverview();
+});
+$('availabilityMonth').addEventListener('change',loadAvailabilityOverview);
+$('availabilityDays').addEventListener('click',event=>{
+  const button=event.target.closest('button[data-overview-slot]');
+  if(!button)return;
+  const {overviewSlot,date,teacher,time,name}=button.dataset;
+  const teacherId=Number(teacher);
+  const slotId=Number(overviewSlot);
+  $('availabilityOverview').open=false;
+  const found=state.teachers.find(t=>Number(t.id)===teacherId);
+  if(state.customerReady && found){chooseTeacher(found,date,slotId);return;}
+  state.preferredSlot={teacherId,date,slotId};
+  $('availabilitySelection').textContent=`ご希望の日時　${dateLabel(date)} ${time}　${name}先生`;
+  $('availabilitySelection').hidden=false;
+  $('identity').querySelector('button[type=submit]').textContent='入力内容を確認して予約へ進む';
+  show(1);
+  $('identity').elements.name.focus();
+});
 $('teacherCards').addEventListener('click',event=>{
   const button=event.target.closest('button[data-profile],button[data-teacher]');
   if(!button)return;
   const teacher=state.teachers.find(t=>Number(t.id)===Number(button.dataset.profile??button.dataset.teacher));
   if(!teacher)return;
   if(button.dataset.profile){openTeacherProfile(teacher);return;}
-  state.teacher=teacher;
-  state.slot=null;
-  $('selectedTeacherLabel').textContent=teacher.name+'先生の空き時間';
-  show(3);loadSlots();
+  chooseTeacher(teacher);
 });
 async function finishIdentity(){
     const result=await request('corporateAccess',state.user);
     state.teachers=result.teachers||[];
     if(!state.teachers.length)throw Error('現在公開されている先生がいません。事務局へご確認ください');
     $('teacherCards').innerHTML=state.teachers.map(teacherCard).join('');
+    state.customerReady=true;
+    const preferred=state.preferredSlot;
+    state.preferredSlot=null;
+    $('availabilitySelection').hidden=true;
+    $('identity').querySelector('button[type=submit]').textContent='入力内容を確認して先生を選ぶ';
+    if(preferred){
+      const teacher=state.teachers.find(t=>Number(t.id)===preferred.teacherId);
+      if(teacher){chooseTeacher(teacher,preferred.date,preferred.slotId);return;}
+    }
     show(2);
 }
 $('verificationForm').addEventListener('submit',async e=>{
@@ -129,17 +200,19 @@ $('verificationForm').addEventListener('submit',async e=>{
   finally{button.disabled=false;}
 });
 $('verificationBack').addEventListener('click',()=>show(1));
-async function loadSlots(){
+async function loadSlots(preferredSlotId){
   state.slot=null;$('confirmBooking').disabled=true;$('chosenSlot').hidden=true;
   $('bookingMessage').textContent='';
   const date=$('consultDate').value;
   if(!date||!state.teacher||!state.user)return;
+  const teacher=state.teacher;
+  $('selectedTeacherLabel').textContent=teacher.name+'先生の空き時間';
   $('consultSlots').textContent='空き枠を確認しています…';
   try{
     const result=await request('corporateAvailability',{
-      teacher_id:Number(state.teacher.id),date
+      teacher_id:Number(teacher.id),date
     });
-    if(date!==$('consultDate').value)return;
+    if(date!==$('consultDate').value||teacher!==state.teacher)return;
     const slots=result.slots||[];
     $('consultSlots').innerHTML=slots.length?slots.map(slot=>'<button type="button" data-slot="'+Number(slot.id)+'">'+escapeHtml(slot.time)+'</button>').join(''):
       '<p>この先生の空き枠はありません。別の日か、別の先生をお選びください。</p>';
@@ -151,10 +224,17 @@ async function loadSlots(){
        String(Number(state.slot.time.slice(0,2))+1).padStart(2,'0')+':00';
       $('confirmBooking').disabled=false;
     }));
-  }catch(e){$('consultSlots').textContent='空き枠を取得できません：'+e.message;}
+    if(preferredSlotId){
+      const preferred=$('consultSlots').querySelector(`[data-slot="${preferredSlotId}"]`);
+      if(preferred)preferred.click();
+      else $('bookingMessage').textContent='選んだ枠は埋まりました。空いている日時を選び直してください。';
+    }
+  }catch(e){
+    if(date===$('consultDate').value&&teacher===state.teacher)$('consultSlots').textContent='空き枠を取得できません：'+e.message;
+  }
 }
-$('consultDate').addEventListener('change',loadSlots);
-$('backToIdentity').addEventListener('click',()=>show(1));
+$('consultDate').addEventListener('change',()=>loadSlots());
+$('backToIdentity').addEventListener('click',()=>{state.customerReady=false;show(1);});
 $('backToTeachers').addEventListener('click',()=>{state.slot=null;show(2);});
 $('confirmBooking').addEventListener('click',async()=>{
   if(!state.user||!state.teacher||!state.slot)return;

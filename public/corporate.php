@@ -12,7 +12,7 @@ if(!isset($corporateAcceptingReservations)){
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>丹青社 キャリア相談 | ハナマルキャリア</title>
 <link rel="icon" href="/?action=favicon&amp;kind=public">
-<link rel="stylesheet" href="/assets/corporate.css?v=20261206-cards">
+<link rel="stylesheet" href="/assets/corporate.css?v=20261206-availability">
 </head>
 <body>
 <header><a href="/" class="brand">ハナマルキャリア</a><span>丹青社 キャリア相談</span></header>
@@ -35,10 +35,25 @@ if(!isset($corporateAcceptingReservations)){
 <?php endif; ?>
 </section>
 <?php else: ?>
+<details id="availabilityOverview" class="panel availability-overview">
+<summary>全講師の予約可能日を見る</summary>
+<label for="availabilityMonth">表示する月</label>
+<select id="availabilityMonth">
+<?php
+$firstMonth=new DateTimeImmutable(substr($campaign['starts_on'],0,7).'-01');
+$lastMonth=new DateTimeImmutable(substr($campaign['ends_on'],0,7).'-01');
+foreach(new DatePeriod($firstMonth,new DateInterval('P1M'),$lastMonth,DatePeriod::INCLUDE_END_DATE) as $month): ?>
+<option value="<?= $month->format('Y-m') ?>"><?= $month->format('Y年n月') ?></option>
+<?php endforeach; ?>
+</select>
+<p id="availabilityOverviewStatus" role="status"></p>
+<div id="availabilityDays" class="availability-days"></div>
+</details>
 <div class="stepbar"><span id="step1label" class="active">1. お客様情報</span><span id="step2label">2. 先生を選ぶ</span><span id="step3label">3. 日時を選ぶ</span></div>
 <section id="step1" class="panel">
 <h2>はじめにお客様情報をご入力ください</h2>
 <p>この予約は丹青社向け専用です。</p>
+<p id="availabilitySelection" class="hint" role="status" hidden></p>
 <form id="identity" method="post">
 <label>お名前（フルネーム） <input name="name" autocomplete="name" maxlength="100" required></label>
 <label>メールアドレス <input name="email" type="email" autocomplete="email" maxlength="254" required></label>
@@ -102,6 +117,6 @@ if(!isset($corporateAcceptingReservations)){
 </section>
 </main>
 <?php if($corporateAcceptingReservations): ?>
-<script src="/assets/corporate.js?v=20261206-cards" defer></script>
+<script src="/assets/corporate.js?v=20261206-availability" defer></script>
 <?php endif; ?>
 </body></html>

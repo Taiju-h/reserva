@@ -177,6 +177,14 @@
 .teacher-profile-dialog-body p, .teacher-profile-dialog-body ul { margin: 0; line-height: 1.75; }
 .teacher-profile-dialog-body p { white-space: pre-wrap; }
 .teacher-profile-dialog-body ul { padding-inline-start: 1.4em; }
+.availability-overview > summary { cursor: pointer; color: #17675d; font-weight: 750; font-size: 1.05rem; }
+.availability-overview select { padding: 8px 12px; border: 1px solid #bfcfcf; border-radius: 8px; font: inherit; background: #fff; color: inherit; }
+.availability-days { display: grid; gap: 8px; }
+.availability-day { border: 1px solid #dae9e6; border-radius: 8px; padding: 9px 12px; }
+.availability-day > summary { cursor: pointer; font-weight: 650; }
+.availability-day > summary span { margin-inline-start: .6em; color: #4e6766; font-size: .85rem; font-weight: 500; }
+.availability-day-slots { display: flex; flex-wrap: wrap; gap: 6px; padding-block-start: 10px; }
+.availability-day-slots button { margin: 0; min-block-size: 44px; padding: 8px 12px; text-align: left; }
 .teacher-profile-editor{padding:18px;margin:10px 0 22px;background:#f4f9f7;border:1px solid #dbe9e6;border-radius:12px}
 .teacher-profile-editor h3{margin:0 0 8px}
 .teacher-profile-editor textarea{display:block;width:100%;max-width:650px;margin-top:6px;padding:10px;border:1px solid #bfcfcf;border-radius:8px;font:inherit;color:inherit;resize:vertical}

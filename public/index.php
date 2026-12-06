@@ -400,20 +400,22 @@ if(in_array(parse_url($_SERVER['REQUEST_URI']??'/',PHP_URL_PATH),['/instructor',
     require $root.'/public/instructor.php';
     exit;
 }
-if(rtrim((string)parse_url($_SERVER['REQUEST_URI']??'/',PHP_URL_PATH),'/')==='/admin/invite'){
+$pagePath=rtrim((string)parse_url($_SERVER['REQUEST_URI']??'/',PHP_URL_PATH),'/');
+if($pagePath==='/admin/invite'){
     require $root.'/app/admin-invitation-page.php';
     exit;
 }
-if(rtrim((string)parse_url($_SERVER['REQUEST_URI']??'/',PHP_URL_PATH),'/')==='/admin'){
+$isAdminPage=$pagePath==='/admin';
+if($isAdminPage){
     header('Cache-Control: private, no-store');
 }
 ?><!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ハナマルキャリア | お仕事相談予約受付</title><link id="siteFavicon" rel="icon" href="/?action=favicon&amp;kind=<?=parse_url($_SERVER['REQUEST_URI']??'/',PHP_URL_PATH)==='/admin'?'admin':'public'?>&amp;v=20261123-1"><link rel="stylesheet" href="/assets/hanacari.css?v=20261201-brand-teacher"><style>
+<title>ハナマルキャリア | <?=$isAdminPage?'予約管理':'お仕事相談予約受付'?></title><link id="siteFavicon" rel="icon" href="/?action=favicon&amp;kind=<?=$isAdminPage?'admin':'public'?>&amp;v=20261123-1"><link rel="stylesheet" href="/assets/hanacari.css?v=20261201-brand-teacher"><style>
 :root{font-family:system-ui,-apple-system,"Noto Sans JP",sans-serif;color:#26323e;background:#f6f7f9}*{box-sizing:border-box}body{margin:0}header{background:#fff;border-bottom:1px solid #e5e9ef;padding:19px max(20px,calc((100vw - 1040px)/2));display:flex;align-items:center;justify-content:space-between}header strong{font-size:22px;color:#1e6663}a{color:#1f7771;text-decoration:none}main{max-width:1040px;margin:32px auto;padding:0 16px}.hero{background:linear-gradient(120deg,#f3faf7,#e9f2f8);padding:34px;border-radius:14px;margin-bottom:25px}.hero h1{margin:0 0 8px;font-size:26px}section.panel{background:#fff;border:1px solid #e5e9ef;border-radius:12px;padding:24px;margin-bottom:18px;box-shadow:0 2px 12px #22334408}h2{font-size:19px;margin:0 0 18px}label{display:block;font-size:14px;font-weight:600;margin:13px 0 6px}input,select,textarea,button{font:inherit}input,select,textarea{width:100%;border:1px solid #ced6de;border-radius:8px;padding:11px;background:#fff}textarea{min-height:88px}button{border:0;border-radius:8px;padding:12px 18px;background:#257b76;color:white;font-weight:700;cursor:pointer}button:disabled{opacity:.45;cursor:not-allowed}button.secondary{color:#335;background:#ecf0f2}button.danger{background:#ae5050}.menus{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}.menu{border:1px solid #d7e0e3;background:#fff;padding:18px;text-align:left;border-radius:10px;cursor:pointer}.menu.selected{border:2px solid #257b76;background:#f0f9f7}.menu b{display:block;margin-bottom:6px}.menu small{display:block;margin-top:8px;color:#64717d}.times{display:grid;grid-template-columns:repeat(auto-fill,minmax(83px,1fr));gap:8px}.times button{background:#fff;color:#257b76;border:1px solid #91b9b6;padding:10px}.times button.chosen{background:#257b76;color:white}.row{display:grid;grid-template-columns:1fr 1fr;gap:14px}.muted{color:#687686}.hidden{display:none!important}.notice{background:#eff8f3;padding:16px;border-radius:8px;margin:16px 0}.error{background:#fff0ee;color:#a43626;padding:12px;border-radius:8px;margin:12px 0}table{border-collapse:collapse;width:100%;font-size:13px}th,td{padding:10px 7px;text-align:left;border-bottom:1px solid #e8edf1}th{background:#f7f9fa}.scroll{overflow:auto}.actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}nav{display:flex;gap:15px}footer{text-align:center;color:#71808b;padding:35px}@media(max-width:620px){.row{grid-template-columns:1fr}.hero{padding:22px}section.panel{padding:17px}header{padding:16px}.hero h1{font-size:22px}}
 </style></head><body>
-<header><strong id="brand">ハナマルキャリア <span class="flower-mark">✿</span></strong><span class="header-subtitle">お仕事相談予約受付</span><nav><a href="/">予約</a><a href="#contact">お問い合わせ</a><a href="/admin">ログイン</a></nav></header>
-<main id="publicView"><div class="hero" id="siteHero"><p class="eyebrow">HANAMARU CAREER</p><h1 id="siteTitle">ハナマルキャリア</h1><p>ハナマルキャリアお仕事相談予約受付</p></div><section class="corporate-entry-banner" aria-labelledby="corporateEntryHeading">
+<header><strong id="brand">ハナマルキャリア <span class="flower-mark">✿</span></strong><span class="header-subtitle">お仕事相談予約受付</span><nav><a href="/">予約</a><a href="<?=$isAdminPage?'/':''?>#contact">お問い合わせ</a><a href="/admin">ログイン</a></nav></header>
+<main id="publicView"<?=$isAdminPage?' hidden':''?>><div class="hero" id="siteHero"><p class="eyebrow">HANAMARU CAREER</p><h1 id="siteTitle">ハナマルキャリア</h1><p>ハナマルキャリアお仕事相談予約受付</p></div><section class="corporate-entry-banner" aria-labelledby="corporateEntryHeading">
   <div><strong id="corporateEntryHeading">丹青社専用・キャリア相談</strong>
   <p>会社からご案内された方はこちらから。先生を選んで、空いている時間を予約できます。利用者の決済は不要です。</p></div>
   <a class="corporate-entry-link" href="/tanseisha">丹青社専用の予約へ</a>
@@ -441,7 +443,7 @@ if(rtrim((string)parse_url($_SERVER['REQUEST_URI']??'/',PHP_URL_PATH),'/')==='/a
 <section class="panel" id="contact"><h2><?= $tanseishaInquiry?'丹青社 キャリア相談 事務局へのお問い合わせ':'お問い合わせ' ?></h2>
 <?php if($tanseishaInquiry): ?><p>変更・キャンセルのご連絡には、予約番号とご希望の内容を添えてください。</p><?php endif; ?>
 <form id="inquiryForm"><?php if($tanseishaInquiry): ?><input type="hidden" name="topic" value="tanseisha"><?php endif; ?><label>お名前</label><input name="name" maxlength="100" required><label>メールアドレス</label><input name="email" type="email" maxlength="254" required><label>お問い合わせ内容</label><textarea name="message" minlength="5" maxlength="3000" required></textarea><button type="submit">お問い合わせを送信</button><p id="inquiryResult"></p></form></section><div class="legal-links"><a href="https://reserva.be/hanamarusoudan/terms" target="_blank" rel="noopener noreferrer">現行サービスの利用規約</a><a href="https://reserva.be/hanamarusoudan/privacy" target="_blank" rel="noopener noreferrer">現行サービスのプライバシーポリシー</a><a href="https://reserva.be/hanamarusoudan/tokushohou" target="_blank" rel="noopener noreferrer">現行サービスの特商法表示</a></div></main>
-<main id="adminView" class="hidden"><div class="hero"><h1>予約管理</h1><p>予約・メニュー・営業時間を管理します。</p></div>
+<main id="adminView"<?=$isAdminPage?'':' hidden'?>><div class="hero"><h1>予約管理</h1><p>予約・メニュー・営業時間を管理します。</p></div>
 <section id="loginPanel" class="panel"><h2>管理者ログイン</h2><p id="adminSessionNotice" role="status" hidden></p><form id="loginForm"><label for="adminLoginId">ログインID（マスターは空欄でも可）</label><input id="adminLoginId" name="login_id" autocomplete="username" placeholder="master または登録したID"><label for="password">パスワード</label><input type="password" id="password" autocomplete="current-password" required><p id="loginError"></p><button>ログイン</button></form></section>
 <div id="dashboard" class="hidden">
 <div class="hana-admin-layout">
@@ -600,7 +602,7 @@ let cfg={},pickedMenu=null,pickedTime='',csrfToken='';
 let adminActor=null,adminRecoveryFocus=null,adminRecoveryScroll=0;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const isAdminPage=location.pathname.replace(/\/$/,'')==='/admin';
+const isAdminPage=!$('adminView').hidden;
 const reauthMessage='管理者セッションを再確認できませんでした。入力内容や選択した写真は残っています。同じ管理者で再ログイン後、もう一度保存してください。';
 function requireAdminRelogin(){
     csrfToken='';
@@ -711,7 +713,7 @@ async function loadTimes(){
     }catch(e){error('times',e);}
 }
 function selection(){let menu=cfg.menus?.find(m=>Number(m.id)===pickedMenu);$('selection').textContent=menu&&pickedTime?menu.name+' / '+displayJapaneseDate($('date').value)+' '+pickedTime+' / '+Number(menu.price).toLocaleString('ja-JP')+'円':'';updateReservationSummary();}
-async function init(){try{cfg=await api('config');csrfToken=cfg.csrf;adminActor=cfg.admin_actor;$('brand').textContent=cfg.settings.site_name;$('siteTitle').textContent=cfg.settings.site_name;$('publicView').classList.toggle('hidden',isAdminPage);$('adminView').classList.toggle('hidden',!isAdminPage);
+async function init(){try{cfg=await api('config');csrfToken=cfg.csrf;adminActor=cfg.admin_actor;$('brand').textContent=cfg.settings.site_name;$('siteTitle').textContent=cfg.settings.site_name;
 if(isAdminPage){
     if(cfg.admin)await dashboard();
     return;

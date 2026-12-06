@@ -20,6 +20,10 @@ def config(name):
     return run("postconf", "-h", name)
 
 
+class RelaySetupError(Exception):
+    pass
+
+
 def main():
     old_relay = config("relayhost")
     host = "mail-eu2.smtp2go.com"
@@ -28,25 +32,36 @@ def main():
         print("Host mail repair: official SMTP2GO relay already selected")
         return
     if old_relay not in ("[relay.smtp2go.com]:587", "relay.smtp2go.com:587"):
-        raise ValueError("Unexpected existing relay")
+        raise RelaySetupError("unexpected existing relay form")
     old_map = config("smtp_sasl_password_maps")
     maps = re.split(r"[,\s]+", old_map)
-    if not all(re.fullmatch(r"hash:/etc/postfix/[A-Za-z0-9_.-]+", item) for item in maps):
-        raise ValueError("Unexpected password map configuration")
-    if config("smtp_sasl_auth_enable") != "yes":
-        raise ValueError("SMTP authentication is disabled")
+    if not all(re.fullmatch(r"hash:/etc/(?:postfix|mail)/(?:[A-Za-z0-9_.-]+/)*[A-Za-z0-9_.-]+", item) for item in maps):
+        raise RelaySetupError("unsupported password map form")
 
     credentials = ""
     for item in maps:
-        for key in (old_relay, "relay.smtp2go.com:587", "[relay.smtp2go.com]:587", "relay.smtp2go.com"):
+        for key in (old_relay, "relay.smtp2go.com:587", "[relay.smtp2go.com]:587", "relay.smtp2go.com",
+                    "[mail.smtp2go.com]:587", "mail.smtp2go.com:587", "mail.smtp2go.com", "[mail.smtp2go.com]"):
             probe = subprocess.run(["postmap", "-q", key, item], capture_output=True, text=True, timeout=4)
             if probe.returncode == 0 and ":" in probe.stdout:
                 credentials = probe.stdout.strip()
                 break
         if credentials:
             break
+    if not credentials:
+        known = set()
+        for item in maps:
+            for entry in run("postmap", "-s", item).splitlines():
+                parts = entry.split(None, 1)
+                if len(parts) != 2:
+                    continue
+                key, value = parts
+                if re.fullmatch(r"\[?[a-z0-9.-]+\.smtp2go\.com\]?(?::\d+)?", key, re.I) and ":" in value:
+                    known.add(value)
+        if len(known) == 1:
+            credentials = known.pop()
     if not credentials or "\n" in credentials:
-        raise ValueError("The existing relay credential could not be resolved")
+        raise RelaySetupError("no unique existing SMTP2GO credential")
     username, password = credentials.split(":", 1)
     with smtplib.SMTP(host, 587, timeout=6) as server:
         server.ehlo()
@@ -65,11 +80,11 @@ def main():
     shutil.copyfile(main_config, backup)
     relay_map = config_dir / "hanamaru_smtp2go_relay"
     if relay_map.exists() or relay_map.with_suffix(".db").exists():
-        raise ValueError("Replacement map already exists")
+        raise RelaySetupError("replacement map already exists")
     relay_map.write_text(new_relay + " " + credentials + "\n")
     try:
         run("postmap", "hash:" + str(relay_map))
-        run("postconf", "-e", "relayhost=" + new_relay,
+        run("postconf", "-e", "relayhost=" + new_relay, "smtp_sasl_auth_enable=yes",
             "smtp_sasl_password_maps=hash:" + str(relay_map) + ", " + old_map)
         run("postfix", "check")
         run("postfix", "reload")
@@ -96,6 +111,9 @@ if __name__ == "__main__":
         main()
     except smtplib.SMTPResponseException as err:
         print(f"Host mail repair: SMTP check failed ({err.smtp_code})", file=sys.stderr)
+        sys.exit(1)
+    except RelaySetupError as err:
+        print(f"Host mail repair: {err}", file=sys.stderr)
         sys.exit(1)
     except (OSError, ValueError, subprocess.SubprocessError) as err:
         print(f"Host mail repair: stopped ({type(err).__name__})", file=sys.stderr)

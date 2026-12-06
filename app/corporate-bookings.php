@@ -16,7 +16,7 @@ function corporateAuthorized(array $campaign): bool {
 }
 function requireCorporateBookingIntake(array $campaign): void {
     if(!corporateAuthorized($campaign))fail('現在は予約を受け付けていません',403);
-    if(!corporateBookingIntakeStarted())fail('予約受付は12月7日（月）から開始します',403);
+    if(!corporateBookingIntakeStarted())fail('予約受付の開始前です',403);
 }
 function corporatePublicationReviewRecorded(int $campaignId): bool {
     $q=db()->prepare('SELECT 1 FROM settings WHERE `key`=?');
@@ -54,27 +54,30 @@ function corporatePublicationBlockers(array $campaign): array {
     return $blockers;
 }
 require_once __DIR__.'/corporate-policy.php';
-function corporateCampaignTeachers(int $campaignId,bool $preview=false): array {
+function corporateCampaignTeachers(int $campaignId): array {
     $q=db()->prepare('SELECT t.id,t.name,COALESCE(p.summary,"") AS summary,
-         COALESCE(p.career,"") AS career,COALESCE(p.photo_path,"") AS photo_path,
-         a.teacher_id IS NOT NULL AS has_photo_asset
+         COALESCE(p.career,"") AS career,COALESCE(p.qualifications_text,"") AS qualifications_text,
+         COALESCE(p.training,"") AS training,COALESCE(p.message,"") AS message,
+         COALESCE(p.photo_path,"") AS photo_path,a.teacher_id IS NOT NULL AS has_photo_asset
        FROM corporate_teachers ct JOIN teachers t ON t.id=ct.teacher_id
        LEFT JOIN teacher_profiles p ON p.teacher_id=t.id
        LEFT JOIN teacher_photo_assets a ON a.teacher_id=t.id
        WHERE ct.campaign_id=? AND ct.enabled=1 AND t.active=1 ORDER BY t.name');
     $q->execute([$campaignId]);
     $teachers=$q->fetchAll(PDO::FETCH_ASSOC);
+
+    $q=db()->prepare('SELECT tq.teacher_id,qm.name FROM corporate_teachers ct
+       JOIN teacher_qualifications tq ON tq.teacher_id=ct.teacher_id
+       JOIN qualification_master qm ON qm.id=tq.qualification_id
+       WHERE ct.campaign_id=? AND ct.enabled=1 ORDER BY qm.name');
+    $q->execute([$campaignId]);
+    $linked=[];
+    foreach($q->fetchAll(PDO::FETCH_ASSOC) as $row)$linked[$row['teacher_id']][]=$row['name'];
+
     foreach($teachers as &$teacher){
-        $path=$teacher['photo_path'];
-        $teacher['photo_url']=null;
-        if(str_starts_with($path,'/uploads/teacher-photos/')){
-            $teacher['photo_url']=$path;
-        }elseif($teacher['has_photo_asset']){
-            $teacher['photo_url']=$preview
-                ? '/?action=teacherPhoto&id='.$teacher['id']
-                : '/?action=corporatePortrait&teacher_id='.$teacher['id'];
-        }
-        unset($teacher['has_photo_asset']);
+        $teacher['photo_url']=teacherPortraitUrl((int)$teacher['id'],$teacher['photo_path'],(bool)$teacher['has_photo_asset']);
+        $teacher['qualifications']=teacherQualificationLabels($teacher['qualifications_text'],$linked[$teacher['id']]??[]);
+        unset($teacher['photo_path'],$teacher['has_photo_asset'],$teacher['qualifications_text']);
     }
     unset($teacher);
     return $teachers;
@@ -237,8 +240,9 @@ function corporateRoute(string $action,string $method): void {
         $campaign=corporateCampaign();
         if(!$campaign||(int)$campaign['published']!==1){http_response_code(404);exit;}
         $teacher=(int)($_GET['teacher_id']??0);
-        $q=db()->prepare('SELECT a.mime,a.image_bytes FROM corporate_teachers ct JOIN teacher_photo_assets a
-          ON a.teacher_id=ct.teacher_id WHERE ct.campaign_id=? AND ct.teacher_id=? AND ct.enabled=1 LIMIT 1');
+        $q=db()->prepare('SELECT a.mime,a.image_bytes FROM corporate_teachers ct
+          JOIN teachers t ON t.id=ct.teacher_id AND t.active=1
+          JOIN teacher_photo_assets a ON a.teacher_id=ct.teacher_id WHERE ct.campaign_id=? AND ct.teacher_id=? AND ct.enabled=1 LIMIT 1');
         $q->execute([$campaign['id'],$teacher]);$row=$q->fetch(PDO::FETCH_ASSOC);
         if(!$row){http_response_code(404);exit;}
         header('Content-Type: '.$row['mime']);header('X-Content-Type-Options: nosniff');header('Cache-Control: public,max-age=3600');

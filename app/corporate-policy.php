@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-const CORPORATE_BOOKING_OPENS_ON='2026-12-07';
+const CORPORATE_BOOKING_OPENS_ON='2026-12-06';
 const CORPORATE_OFFICE_CONTACT_PATH='/?inquiry=tanseisha#contact';
 const CORPORATE_CHANGE_NOTICE='キャンセル・日程変更は相談日の8日前まで承ります。7日前以降は、事務局へご相談ください。';
 const CORPORATE_REPEAT_NOTICE='3回目以降のご相談を希望される場合は、事前に丹青社の人事へご相談ください。';

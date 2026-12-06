@@ -70,10 +70,59 @@ function instructorScheduleSet(int $campaignId,int $teacherId,string $date,strin
     }
     return $created;
 }
+function instructorProfileRoute(string $action,string $method): void {
+    $actions=['instructorProfile'=>'GET','instructorProfilePhoto'=>'GET',
+        'instructorProfileSave'=>'POST','instructorProfilePhotoUpload'=>'POST'];
+    if(($actions[$action]??null)!==$method)return;
+
+    $teacher=instructorRequire();
+    $id=(int)$teacher['teacher_id'];
+    if(!instructorAssigned(corporateCampaign(),$id))fail('この案件の担当講師に指定されていません',403);
+    if($method==='POST')checkCsrf();
+
+    if($action==='instructorProfileSave'){
+        $fields=teacherPublicProfileFields();
+        $values=body();
+        if(array_diff_key($fields,$values))fail('プロフィールの入力内容をご確認ください');
+        saveTeacherProfileFields($id,$values,$fields);
+        jsonOut(['ok'=>true]);
+    }
+    if($action==='instructorProfilePhotoUpload'){
+        saveTeacherProfilePhotoUpload($id);
+        jsonOut(['ok'=>true]);
+    }
+    if($action==='instructorProfilePhoto'){
+        $q=db()->prepare('SELECT mime,image_bytes FROM teacher_photo_assets WHERE teacher_id=?');
+        $q->execute([$id]);
+        $row=$q->fetch(PDO::FETCH_ASSOC);
+        if(!$row){http_response_code(404);exit;}
+        header('Content-Type: '.$row['mime']);
+        header('X-Content-Type-Options: nosniff');
+        echo $row['image_bytes'];
+        exit;
+    }
+
+    $q=db()->prepare('SELECT p.summary,p.career,p.qualifications_text,p.training,p.message,p.photo_path,
+        a.teacher_id IS NOT NULL AS has_photo_asset
+        FROM teachers t LEFT JOIN teacher_profiles p ON p.teacher_id=t.id
+        LEFT JOIN teacher_photo_assets a ON a.teacher_id=t.id WHERE t.id=?');
+    $q->execute([$id]);
+    $profile=$q->fetch(PDO::FETCH_ASSOC)?:[];
+    $path=(string)($profile['photo_path']??'');
+    $photoUrl=!empty($profile['has_photo_asset'])?'/?action=instructorProfilePhoto':
+        teacherPortraitUrl($id,$path,false);
+    $q=db()->prepare('SELECT qm.name FROM teacher_qualifications tq
+        JOIN qualification_master qm ON qm.id=tq.qualification_id WHERE tq.teacher_id=? ORDER BY qm.name');
+    $q->execute([$id]);
+    jsonOut(['profile'=>array_intersect_key($profile,teacherPublicProfileFields()),'photo_url'=>$photoUrl,
+        'linked_qualifications'=>$q->fetchAll(PDO::FETCH_COLUMN)]);
+}
+
 function instructorRoute(string $action,string $method): void {
     if(!str_starts_with($action,'instructor'))return;
     header('Cache-Control: private, no-store');
     instructorAuthRoute($action,$method);
+    instructorProfileRoute($action,$method);
     if($action==='instructorMySlots' && $method==='GET'){
         $teacher=instructorRequire();
         $campaign=corporateCampaign();

@@ -55,3 +55,16 @@
 }
 .teacher-auth-actions{display:flex;flex-wrap:wrap;gap:8px}
 .teacher-auth-notice{border-radius:8px;background:#e2f4ee;padding:10px 12px;line-height:1.6}
+
+.teacher-text{width:100%;min-width:0;overflow-wrap:anywhere}
+.teacher-text h4{margin:12px 0 6px;font-size:.9rem}
+.teacher-text p{max-height:none;overflow:visible;margin:8px 0 12px}
+.teacher-qualification-labels{display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:0 0 12px;padding:0}
+.teacher-qualification-labels li{max-width:100%;padding:4px 9px;border-radius:12px;background:#e6f4ef;color:#195c55;font-size:.82rem;font-weight:650;line-height:1.5}
+.teacher-profile-details{margin:12px 0}
+.teacher-profile-details summary{color:#17675d;cursor:pointer;font-size:.9rem;font-weight:650}
+.teacher-profile-editor{padding:18px;margin:10px 0 22px;background:#f4f9f7;border:1px solid #dbe9e6;border-radius:12px}
+.teacher-profile-editor h3{margin:0 0 8px}
+.teacher-profile-editor textarea{display:block;width:100%;max-width:650px;margin-top:6px;padding:10px;border:1px solid #bfcfcf;border-radius:8px;font:inherit;color:inherit;resize:vertical}
+#teacherProfilePhotoForm{border-top:1px solid #dbe9e6;padding-top:16px;margin-top:20px}
+#teacherProfilePhoto{display:block;width:104px;height:112px;border-radius:10px;object-fit:cover}

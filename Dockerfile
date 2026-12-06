@@ -10,6 +10,7 @@ RUN apt-get update \
     && a2enmod rewrite headers setenvif \
     && sed -ri 's!/var/www/html!/var/www/html/public!g' /etc/apache2/sites-available/000-default.conf \
     && printf '%s\n' 'SetEnvIf X-Forwarded-Proto "^https$" HTTPS=on' > /etc/apache2/conf-available/hanamaru-proxy-https.conf \
-    && a2enconf hanamaru-proxy-https
+    && a2enconf hanamaru-proxy-https \
+    && printf '%s\n' 'upload_max_filesize=5M' 'post_max_size=8M' > /usr/local/etc/php/conf.d/hanamaru-uploads.ini
 
 WORKDIR /var/www/html

@@ -46,7 +46,7 @@ function render(){
       '</td></tr>';
   }).join('');
   host().innerHTML='<div class="actions hana-corporate-shortcuts"><a href="#corporateSlotsForm">予約枠を登録</a><a href="/admin?page=bookings&amp;view=tanseisha">丹青社の予約一覧</a>'+
-    (campaign.name?'<a href="/tanseisha?preview=1" target="_blank" rel="noopener">予約をテストする</a>':'')+'</div>'+
+    (campaign.name?'<a href="/tanseisha" target="_blank" rel="noopener">公開ページを開く</a>':'')+'</div>'+
     '<h3>案件設定</h3><p class="muted">専用URL：<a target="_blank" rel="noopener noreferrer" href="/tanseisha">/tanseisha</a>　期間：2026/12/20〜2027/2/28　休業：12/28〜1/3</p>'+
     '<form id="corporateSetupForm"><label>案件名<input name="name" maxlength="150" value="'+esc(campaign.name||'丹青社 キャリア相談')+'" required></label>'+
     '<h3>参加する講師を選択</h3>'+

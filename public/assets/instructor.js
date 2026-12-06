@@ -16,7 +16,11 @@
     const requestForm = $('teacherRequestForm');
     const loginForm = $('teacherLoginForm');
     const passwordForm = $('teacherPasswordForm');
-    const isDemo = $('instructorDemoPlan') !== null;
+    const profileToggle = $('teacherProfileToggle');
+    const profileEditor = $('teacherProfileEditor');
+    const profileForm = $('teacherProfileForm');
+    const profilePhotoForm = $('teacherProfilePhotoForm');
+    let profileRequest = 0;
     const dateFormat = new Intl.DateTimeFormat('ja-JP', {
         timeZone: 'Asia/Tokyo', month: 'long', day: 'numeric', weekday: 'short',
     });
@@ -137,15 +141,16 @@
     }
 
     async function api(action, data = null) {
-        if (isDemo) {
-            if (typeof window.instructorDemo !== 'function') throw Error('デモを読み込めませんでした。再読み込みしてください。');
-            return window.instructorDemo(action, data);
-        }
         const options = {credentials: 'same-origin', cache: 'no-store'};
         if (data !== null) {
             options.method = 'POST';
-            options.headers = {'Content-Type': 'application/json', 'X-CSRF-Token': csrf};
-            options.body = JSON.stringify(data);
+            options.headers = {'X-CSRF-Token': csrf};
+            if (data instanceof FormData) {
+                options.body = data;
+            } else {
+                options.headers['Content-Type'] = 'application/json';
+                options.body = JSON.stringify(data);
+            }
         }
         const response = await fetch('/?action=' + encodeURIComponent(action), options);
         const body = await response.json();
@@ -162,11 +167,19 @@
         $('teacherLoginArea').hidden = view !== 'login';
         $('teacherPasswordArea').hidden = view !== 'password';
         $('teacherScheduleArea').hidden = view !== 'schedule';
+        if (view !== 'schedule') {
+            closeProfile();
+            profileForm.reset();
+            profilePhotoForm.reset();
+            setProfilePhoto(null);
+        }
     }
 
     async function refresh() {
         const data = await api('instructorMySlots');
-        $('teacherWelcome').textContent = isDemo ? data.teacher.name : data.teacher.name + '先生';
+        $('teacherWelcome').textContent = data.teacher.name + '先生';
+        profileToggle.hidden = !data.assigned;
+        if (!data.assigned) closeProfile();
         showView('schedule');
         now = data.now;
         plan = data.slot_times;
@@ -422,23 +435,86 @@
         }
     };
 
-    $('teacherLogout').onclick = () => {
-        if (isDemo) location.assign('/instructor');
-        else logout($('teacherLogoutStatus'));
-    };
+    function closeProfile() {
+        profileRequest++;
+        profileEditor.hidden = true;
+        profileToggle.setAttribute('aria-expanded', 'false');
+    }
 
-    (async () => {
-        if (isDemo) {
-            try {
-                await refresh();
-            } catch (err) {
-                showView('schedule');
-                const notice = $('teacherScheduleNotice');
-                notice.textContent = err.message;
-                notice.hidden = false;
-            }
+    function setProfilePhoto(url) {
+        const photo = $('teacherProfilePhoto');
+        photo.hidden = !url;
+        if (url) photo.src = url;
+        else photo.removeAttribute('src');
+    }
+
+    profileToggle.onclick = async () => {
+        if (!profileEditor.hidden) {
+            closeProfile();
             return;
         }
+        profileEditor.hidden = false;
+        profileToggle.setAttribute('aria-expanded', 'true');
+        profileForm.hidden = profilePhotoForm.hidden = true;
+        const request = ++profileRequest;
+        const status = $('teacherProfileStatus');
+        status.textContent = 'プロフィールを読み込んでいます…';
+        try {
+            const data = await api('instructorProfile');
+            if (request !== profileRequest) return;
+            for (const field of profileForm.querySelectorAll('textarea')) {
+                field.value = data.profile[field.name] ?? '';
+            }
+            const linked = $('teacherLinkedQualifications');
+            linked.hidden = !data.linked_qualifications.length;
+            linked.textContent = '事務局で登録済みの資格　' + data.linked_qualifications.join('、');
+            setProfilePhoto(data.photo_url);
+            profilePhotoForm.reset();
+            $('teacherProfileSaveStatus').textContent = $('teacherProfilePhotoStatus').textContent = '';
+            status.textContent = '';
+            profileForm.hidden = profilePhotoForm.hidden = false;
+        } catch (err) {
+            if (request === profileRequest) status.textContent = err.message;
+        }
+    };
+
+    profileForm.onsubmit = async event => {
+        event.preventDefault();
+        const button = profileForm.querySelector('button[type=submit]');
+        const status = $('teacherProfileSaveStatus');
+        button.disabled = true;
+        status.textContent = '';
+        try {
+            await api('instructorProfileSave', Object.fromEntries(new FormData(profileForm)));
+            status.textContent = 'プロフィールを保存しました。';
+        } catch (err) {
+            status.textContent = err.message;
+        } finally {
+            button.disabled = false;
+        }
+    };
+
+    profilePhotoForm.onsubmit = async event => {
+        event.preventDefault();
+        const button = profilePhotoForm.querySelector('button[type=submit]');
+        const status = $('teacherProfilePhotoStatus');
+        button.disabled = true;
+        status.textContent = '';
+        try {
+            await api('instructorProfilePhotoUpload', new FormData(profilePhotoForm));
+            setProfilePhoto('/?action=instructorProfilePhoto&v=' + Date.now());
+            profilePhotoForm.reset();
+            status.textContent = '写真を保存しました。';
+        } catch (err) {
+            status.textContent = err.message;
+        } finally {
+            button.disabled = false;
+        }
+    };
+
+    $('teacherLogout').onclick = () => logout($('teacherLogoutStatus'));
+
+    (async () => {
         try {
             const session = await api('instructorSession');
             csrf = session.csrf;

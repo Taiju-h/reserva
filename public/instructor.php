@@ -1,21 +1,16 @@
 <?php
 declare(strict_types=1);
-$demo=($_GET['demo']??null)==='1';
 require_once dirname(__DIR__).'/app/corporate-policy.php';
 ?><!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>先生専用・予約枠登録 | ハナマルキャリア</title>
+<title>先生専用・予約枠とプロフィール | ハナマルキャリア</title>
 <link rel="icon" href="/?action=favicon&amp;kind=admin">
-<link rel="stylesheet" href="/assets/corporate.css?v=20261205-day-add">
+<link rel="stylesheet" href="/assets/corporate.css?v=20261206-profile">
 </head><body>
-<header><a class="brand" href="/">ハナマルキャリア</a><span>先生専用・予約枠登録</span></header>
+<header><a class="brand" href="/">ハナマルキャリア</a><span>先生専用・予約枠とプロフィール</span></header>
 <main>
-<section class="intro"><h1><?= $demo?'先生の予約枠デモ':'先生の予約枠' ?></h1>
-<?php if($demo): ?>
-<p>サンプルの予約枠で、追加・停止・再開を試せます。操作はこの画面だけに反映されます。</p>
-<?php else: ?>
-<p>カレンダーから日付を選び、相談を受け付ける時間を設定できます。<br><a href="/instructor?demo=1">パスワードなしでデモを試す</a></p>
-<?php endif; ?>
+<section class="intro"><h1>先生の予約枠とプロフィール</h1>
+<p>ログインすると、相談を受け付ける時間と予約ページに掲載するプロフィールを更新できます。</p>
 </section>
 <section class="panel teacher-auth" id="teacherRequestArea" hidden>
 <h2>仮パスワードを受け取る</h2>
@@ -52,8 +47,35 @@ require_once dirname(__DIR__).'/app/corporate-policy.php';
 <p id="teacherPasswordStatus" role="alert"></p></form>
 </section>
 <section class="panel" id="teacherScheduleArea" hidden>
-<div class="teacher-bar"><h2 id="teacherWelcome"></h2><button id="teacherLogout" type="button" class="secondary"><?= $demo?'先生ログインへ':'ログアウト' ?></button></div>
+<div class="teacher-bar"><h2 id="teacherWelcome"></h2>
+<div class="teacher-day-actions">
+<button id="teacherProfileToggle" type="button" aria-expanded="false" aria-controls="teacherProfileEditor" hidden>プロフィールを編集</button>
+<button id="teacherLogout" type="button" class="secondary">ログアウト</button>
+</div></div>
 <p id="teacherLogoutStatus" role="status"></p>
+<section class="teacher-profile-editor" id="teacherProfileEditor" aria-labelledby="teacherProfileTitle" hidden>
+<h3 id="teacherProfileTitle">掲載プロフィール</h3>
+<p class="hint">保存した内容は、丹青社の予約ページの先生紹介に掲載されます。</p>
+<p id="teacherProfileStatus" role="status"></p>
+<form id="teacherProfileForm" hidden>
+<label>紹介文<textarea name="summary" rows="4" maxlength="1500"></textarea></label>
+<label>資格<textarea name="qualifications_text" rows="4" maxlength="8000" aria-describedby="teacherQualificationHint"></textarea></label>
+<p class="hint" id="teacherQualificationHint">資格は1行に1つずつ入力してください。</p>
+<p class="hint" id="teacherLinkedQualifications" hidden></p>
+<label>経歴<textarea name="career" rows="5" maxlength="15000"></textarea></label>
+<label>担当研修・専門分野<textarea name="training" rows="3" maxlength="8000"></textarea></label>
+<label>利用者へのメッセージ<textarea name="message" rows="4" maxlength="8000"></textarea></label>
+<button type="submit">プロフィールを保存</button>
+<p id="teacherProfileSaveStatus" role="status"></p>
+</form>
+<form id="teacherProfilePhotoForm" enctype="multipart/form-data" hidden>
+<img id="teacherProfilePhoto" alt="掲載中のプロフィール写真" hidden>
+<label>プロフィール写真<input type="file" name="photo" accept="image/jpeg,image/png,image/webp" aria-describedby="teacherProfilePhotoHint" required></label>
+<p id="teacherProfilePhotoHint" class="hint">JPEG・PNG・WebP、5MBまで。</p>
+<button type="submit">写真を保存</button>
+<p id="teacherProfilePhotoStatus" role="status"></p>
+</form>
+</section>
 <p class="hint">丹青社 キャリア相談。1枠60分（相談50分・入れ替え10分）です。</p>
 <p class="hint"><?= CORPORATE_HOURS_NOTICE ?></p>
 <p id="teacherScheduleNotice" role="status" hidden></p>
@@ -107,9 +129,4 @@ require_once dirname(__DIR__).'/app/corporate-policy.php';
 </div>
 </section>
 </main>
-<?php if($demo): ?>
-<script type="application/json" id="instructorDemoPlan"><?= json_encode(
-    corporateSlotTimes('2026-12-20','2027-02-28'),JSON_THROW_ON_ERROR) ?></script>
-<script src="/assets/instructor-demo.js?v=20261206-booking-hours" defer></script>
-<?php endif; ?>
-<script src="/assets/instructor.js?v=20261206-booking-hours" defer></script></body></html>
+<script src="/assets/instructor.js?v=20261206-profile" defer></script></body></html>

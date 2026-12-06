@@ -29,8 +29,8 @@ $cases=[
 ];
 $failed=0;
 $intakeCases=[
-  ['2026-12-06T14:59:59Z',false],
-  ['2026-12-06T15:00:00Z',true],
+  ['2026-12-05T14:59:59Z',false],
+  ['2026-12-05T15:00:00Z',true],
 ];
 foreach($intakeCases as [$instant,$expected]){
     if(corporateBookingIntakeStarted(new DateTimeImmutable($instant))!==$expected){

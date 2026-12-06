@@ -354,28 +354,22 @@ try {
     if($action!=='') fail('APIが見つかりません',404);
     if(in_array(parse_url($_SERVER['REQUEST_URI']??'/',PHP_URL_PATH),['/tanseisha','/tanseisha/'],true)){
         header('Cache-Control: private, no-store');
-        $previewRequested=($_GET['preview']??'')==='1';
-        if($previewRequested&&!admin()){
-            header('Location: /admin?page=corporate&preview=tanseisha',true,302);
+        if(($_GET['preview']??'')==='1'){
+            header('Location: /tanseisha',true,302);
             exit;
         }
         $campaign=corporateCampaign();
         $corporateOpeningScheduled=corporateAuthorized($campaign)&&!corporateBookingIntakeStarted();
         $corporateAcceptingReservations=corporateAuthorized($campaign)&&!$corporateOpeningScheduled;
-        if($previewRequested||($campaign&&!$corporateAcceptingReservations&&admin())){
-            if(!$campaign)fail('先に案件と担当講師を保存してください',404);
-            $corporatePreview=[
-                'teachers'=>corporateCampaignTeachers((int)$campaign['id'],true),
-                'slots'=>corporateSlotTimes($campaign['starts_on'],$campaign['ends_on']),
-                'starts_on'=>$campaign['starts_on'],
-                'ends_on'=>$campaign['ends_on'],
-            ];
-        }
         require $root.'/public/corporate.php';
         exit;
     }
 }catch(Throwable $e){error_log('[reserva] '.$e->getMessage());fail('処理に失敗しました。管理者にお問い合わせください',500);}
 if(in_array(parse_url($_SERVER['REQUEST_URI']??'/',PHP_URL_PATH),['/instructor','/instructor/'],true)){
+    if(($_GET['demo']??'')==='1'){
+        header('Location: /instructor',true,302);
+        exit;
+    }
     require $root.'/public/instructor.php';
     exit;
 }
@@ -561,7 +555,7 @@ if(rtrim((string)parse_url($_SERVER['REQUEST_URI']??'/',PHP_URL_PATH),'/')==='/a
 </section></div></div></div></main>
 <footer>Hanamaru Reservation Platform</footer>
 <script src="/assets/operations.js?v=20261123-explain2" defer></script>
-<script src="/assets/corporate-admin.js?v=20261206-booking-hours" defer></script>
+<script src="/assets/corporate-admin.js?v=20261206-launch" defer></script>
 <script src="/assets/corporate-booking-mail.js?v=20261205-smtp" defer></script>
 <script src="/assets/corporate-calendar.js?v=20261203" defer></script>
 <script src="/assets/instructor-admin.js?v=20261205-email" defer></script>
@@ -644,15 +638,9 @@ async function loadTimes(){
     }catch(e){error('times',e);}
 }
 function selection(){let menu=cfg.menus?.find(m=>Number(m.id)===pickedMenu);$('selection').textContent=menu&&pickedTime?menu.name+' / '+displayJapaneseDate($('date').value)+' '+pickedTime+' / '+Number(menu.price).toLocaleString('ja-JP')+'円':'';updateReservationSummary();}
-function openRequestedCorporatePreview(){
-    const adminRoute=location.pathname.replace(/\/$/,'')==='/admin';
-    if(!adminRoute||new URLSearchParams(location.search).get('preview')!=='tanseisha')return false;
-    location.replace('/tanseisha?preview=1');
-    return true;
-}
 async function init(){try{cfg=await api('config');csrfToken=cfg.csrf;$('brand').textContent=cfg.settings.site_name;$('siteTitle').textContent=cfg.settings.site_name;let adminRoute=location.pathname.replace(/\/$/,'')==='/admin';$('publicView').classList.toggle('hidden',adminRoute);$('adminView').classList.toggle('hidden',!adminRoute);
 if(adminRoute){
-    if(cfg.admin&&!openRequestedCorporatePreview())await dashboard();
+    if(cfg.admin)await dashboard();
     return;
 }
 if(window.initSiteExtras)window.initSiteExtras();if(cfg.stripe_test_enabled){$('bookBtn').textContent=cfg.stripe_mode==='live'?'カードで支払って予約する':'Stripeテスト決済に進む';}
@@ -680,7 +668,7 @@ $('loginForm').onsubmit=async e=>{
     try{
         await api('login',{}, {login_id:$('adminLoginId').value,password:$('password').value});
         $('password').value='';
-        if(!openRequestedCorporatePreview())await dashboard();
+        await dashboard();
     }catch(err){error('loginError',err);}
 };
 const adminPageNames=['bookings','manual','calendar','teachers','qualifications','scheduling','corporate','menus','media','inquiries','settings','users'];

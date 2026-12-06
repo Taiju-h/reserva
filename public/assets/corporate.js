@@ -1,12 +1,9 @@
 'use strict';
 (()=>{
 const $=id=>document.getElementById(id);
-const previewData=$('corporatePreviewData');
-const preview=previewData?JSON.parse(previewData.textContent):null;
 const escapeHtml=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const state={user:null,teachers:[],teacher:null,slot:null,csrf:'',requireEmailVerification:false};
 async function request(action,payload){
-  if(preview)throw Error('この画面は予約内容の確認専用です。');
   const response=await fetch('/?action='+encodeURIComponent(action),{
     method:'POST',credentials:'same-origin',
     headers:{'Content-Type':'application/json','X-CSRF-Token':state.csrf},
@@ -25,12 +22,6 @@ function show(page){
   $('emailVerification').hidden=page!=='verify';
 }
 async function start(){
-  if(preview){
-    $('consultDate').min=preview.starts_on;
-    $('consultDate').max=preview.ends_on;
-    $('consultDate').value=preview.starts_on;
-    return;
-  }
   try{
     const response=await fetch('/?action=config',{credentials:'same-origin'});
     const data=await response.json();
@@ -66,14 +57,30 @@ $('identity').addEventListener('submit',async event=>{
   }catch(e){$('identityError').textContent=e.message;}
   finally{button.disabled=false;}
 });
+function teacherCard(teacher){
+  const id=Number(teacher.id);
+  const summary=teacher.summary.trim();
+  const sections=[
+    ['経歴',teacher.career.trim()],
+    ['担当研修・専門分野',teacher.training.trim()],
+    ['先生からのメッセージ',teacher.message.trim()]
+  ].filter(([,text],index)=>text&&(index!==0||text!==summary));
+  const qualifications=teacher.qualifications;
+  return '<article class="teacher" aria-labelledby="teacher-name-'+id+'">'+
+    (teacher.photo_url?'<img src="'+escapeHtml(teacher.photo_url)+'" alt="'+escapeHtml(teacher.name)+'先生の写真" loading="lazy">':'')+
+    '<div class="teacher-text"><h3 id="teacher-name-'+id+'">'+escapeHtml(teacher.name)+'</h3>'+
+    (qualifications.length?'<h4>資格</h4><ul class="teacher-qualification-labels">'+
+      qualifications.map(name=>'<li>'+escapeHtml(name)+'</li>').join('')+'</ul>':'')+
+    (summary?'<p>'+escapeHtml(summary)+'</p>':'')+
+    (sections.length?'<details class="teacher-profile-details"><summary>詳しいプロフィールを見る</summary>'+
+      sections.map(([heading,text])=>'<h4>'+heading+'</h4><p>'+escapeHtml(text)+'</p>').join('')+'</details>':'')+
+    '</div><button type="button" data-teacher="'+id+'">この先生の空き時間を探す</button></article>';
+}
 async function finishIdentity(){
-    const result=preview||await request('corporateAccess',state.user);
+    const result=await request('corporateAccess',state.user);
     state.teachers=result.teachers||[];
-    if(!state.teachers.length)throw Error(preview?'案件設定で担当講師を登録してください。':'現在公開されている先生がいません。事務局へご確認ください');
-    $('teacherCards').innerHTML=state.teachers.map(t=>'<article class="teacher">'+
-       (t.photo_url?'<img src="'+escapeHtml(t.photo_url)+'" alt="'+escapeHtml(t.name)+'先生の写真" loading="lazy">':'<div class="no-photo">写真準備中</div>')+
-       '<div class="teacher-text"><h3>'+escapeHtml(t.name)+'</h3><p>'+escapeHtml(t.summary||t.career?.slice(0,200)||'詳しいプロフィールは準備中です')+'</p></div>'+
-       '<button type="button" data-teacher="'+Number(t.id)+'">この先生の空き時間を探す</button></article>').join('');
+    if(!state.teachers.length)throw Error('現在公開されている先生がいません。事務局へご確認ください');
+    $('teacherCards').innerHTML=state.teachers.map(teacherCard).join('');
     document.querySelectorAll('[data-teacher]').forEach(btn=>btn.addEventListener('click',()=>{
       state.teacher=state.teachers.find(t=>Number(t.id)===Number(btn.dataset.teacher));
       state.slot=null;
@@ -101,7 +108,7 @@ async function loadSlots(){
   if(!date||!state.teacher||!state.user)return;
   $('consultSlots').textContent='空き枠を確認しています…';
   try{
-    const result=preview?{slots:preview.slots[date]||[]}:await request('corporateAvailability',{
+    const result=await request('corporateAvailability',{
       teacher_id:Number(state.teacher.id),date
     });
     if(date!==$('consultDate').value)return;
@@ -123,12 +130,6 @@ $('backToIdentity').addEventListener('click',()=>show(1));
 $('backToTeachers').addEventListener('click',()=>{state.slot=null;show(2);});
 $('confirmBooking').addEventListener('click',async()=>{
   if(!state.user||!state.teacher||!state.slot)return;
-  if(preview){
-    $('confirmation').textContent=state.teacher.name+'先生 / '+$('consultDate').value+' '+state.slot.time+
-      '開始（相談50分）。入力内容と予約は保存されていません。';
-    show('complete');
-    return;
-  }
   const btn=$('confirmBooking');btn.disabled=true;
   $('bookingMessage').textContent='';
   try{

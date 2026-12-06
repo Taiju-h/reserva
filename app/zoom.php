@@ -73,6 +73,7 @@ function zoomCreateMeeting(string $token,string $host,string $teacher,string $st
         'timezone'=>'Asia/Tokyo',
         'duration'=>50,
         'settings'=>[
+            'use_pmi'=>false,
             'waiting_room'=>true,
             'join_before_host'=>false,
             'approval_type'=>2,
@@ -96,7 +97,8 @@ function zoomFindBookingMeeting(string $token,string $host,int $bookingId): ?arr
     $query=['type'=>'scheduled','page_size'=>100];
     do{
         $result=zoomApi($token,'GET',$path,null,$query);
-        foreach($result['meetings']??[] as $meeting){
+        if(!is_array($result['meetings']??null))throw new RuntimeException('Zoom meeting list unavailable');
+        foreach($result['meetings'] as $meeting){
             if(str_starts_with((string)($meeting['topic']??''),'丹青社カウンセリング #'.$bookingId.'｜')){
                 return zoomMeetingParticipantDetails($meeting);
             }
@@ -138,11 +140,13 @@ function zoomAdminRoute(string $action,string $method): void {
                 $token=zoomAccessToken($env,$scopes);
                 $result['connection']='authenticated';
                 $result['can_create']=array_intersect($scopes,['meeting:write:admin','meeting:write:meeting:admin','meeting:write:meeting','meeting:write'])!==[];
+                $result['has_list_scope']=array_intersect($scopes,['meeting:read:admin','meeting:read:list_meetings:admin','meeting:read:list_meetings','meeting:read'])!==[];
                 try{
                     zoomApi($token,'GET','/users/'.rawurlencode($host).'/meetings',null,['type'=>'scheduled','page_size'=>1]);
                     $result['can_list']=true;
                 }catch(RuntimeException $e){
                     $result['can_list']=false;
+                    $result['list_status']=$e->getCode();
                 }
             }catch(Throwable $e){
                 error_log('[zoom] admin connection check failed');

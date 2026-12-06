@@ -24,7 +24,8 @@ async function showZoomStatus(probe=false){
       '<p>認証情報：'+(z.configured?'登録済み':'未設定')+
       ' ／ API接続：'+(z.connection==='authenticated'?'認証成功':z.connection==='failed'?'認証失敗':z.connection==='not_configured'?'未設定':'未検証')+'</p>'+
       (z.connection==='authenticated'?'<p>会議作成権限：'+(z.can_create?'確認済み':'要確認')+
-        ' ／ 会議一覧の取得：'+(z.can_list?'成功':'失敗')+'</p>':'')+
+        ' ／ 会議一覧の取得：'+(z.can_list?'成功':(!z.has_list_scope?'一覧の取得権限が未設定':
+          '接続エラー'+(z.list_status?'（HTTP '+Number(z.list_status)+'）':'')))+'</p>':'')+
       '<p>'+(z.booking_integration_enabled?'予約ごとの会議を自動作成します。参加URLは予約確認メール、リマインダー、Googleカレンダーの予定に載ります。':
         'Zoom APIの認証情報を設定してください。予約確認メールは参加URLの発行後に送信します。')+'</p>'+
       '<p>参加URL発行済み '+Number(z.bookings.ready)+'件 ／ 発行待ち '+Number(z.bookings.pending)+'件</p>'+

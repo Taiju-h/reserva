@@ -109,6 +109,16 @@ function assignGeneralBookingTeacher(int $id,int $teacher): void {
     }
 }
 
+function corporateBookingRestoreConflicts(PDO $pdo,int $id): bool {
+    $q=$pdo->prepare("SELECT b.campaign_id,b.customer_email FROM corporate_bookings b
+        JOIN corporate_slots s ON s.id=b.slot_id
+        JOIN booking_admin_trash trash ON trash.booking_kind='tanseisha' AND trash.booking_id=b.id
+        WHERE b.id=? AND b.status='confirmed' AND s.ends_at>NOW()");
+    $q->execute([$id]);
+    $booking=$q->fetch();
+    return $booking && corporateHasUpcomingBooking($pdo,(int)$booking['campaign_id'],$booking['customer_email']);
+}
+
 function bookingAdminRoute(string $action,string $method): void {
     if($action==='generalBookingList' && $method==='GET'){
         requireAdmin();
@@ -150,7 +160,17 @@ function bookingAdminRoute(string $action,string $method): void {
             ? 'INSERT INTO booking_admin_trash(booking_kind,booking_id) VALUES(?,?)
                 ON DUPLICATE KEY UPDATE booking_id=VALUES(booking_id)'
             : 'DELETE FROM booking_admin_trash WHERE booking_kind=? AND booking_id=?';
-        $pdo->prepare($sql)->execute([$kind,$id]);
+        $change=$pdo->prepare($sql);
+        if($kind==='tanseisha'){
+            bookingLock($pdo);
+            try{
+                $conflict=$operation==='restore'&&corporateBookingRestoreConflicts($pdo,$id);
+                if(!$conflict)$change->execute([$kind,$id]);
+            }finally{bookingUnlock($pdo);}
+            if($conflict)fail('同じメールアドレスで別の予約が確定しているため、削除を戻せません',409);
+        }else{
+            $change->execute([$kind,$id]);
+        }
         jsonOut(['ok'=>true]);
     }
 }

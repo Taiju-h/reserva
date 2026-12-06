@@ -153,6 +153,14 @@ function corporateBookingRows(int $campaignId,?bool $deleted=null): array {
     $q->execute([$campaignId]);
     return $q->fetchAll();
 }
+function corporateHasUpcomingBooking(PDO $pdo,int $campaignId,string $email): bool {
+    $q=$pdo->prepare("SELECT 1 FROM corporate_bookings b JOIN corporate_slots s ON s.id=b.slot_id
+        LEFT JOIN booking_admin_trash trash ON trash.booking_kind='tanseisha' AND trash.booking_id=b.id
+        WHERE b.campaign_id=? AND b.customer_email=? AND b.status='confirmed'
+          AND s.ends_at>NOW() AND trash.booking_id IS NULL LIMIT 1");
+    $q->execute([$campaignId,$email]);
+    return $q->fetchColumn()!==false;
+}
 function corporateRoute(string $action,string $method): void {
     if($action==='corporateBookingList' && $method==='GET'){
         requireAdmin();
@@ -304,6 +312,7 @@ function corporateRoute(string $action,string $method): void {
         bookingTeacherAssignments();
         $pdo=db();$menuTeacher=menuTeacherExpression($pdo);corporateBookingMailTable($pdo);
         corporateScheduleBlocksTable($pdo);
+        adminBookingTrashTable();
         bookingLock($pdo);$pdo->beginTransaction();
         try{
             $q=$pdo->prepare('SELECT s.id,s.teacher_id,s.starts_at,s.ends_at,s.booked_id
@@ -337,10 +346,9 @@ function corporateRoute(string $action,string $method): void {
                 AND b.starts_at<? AND b.ends_at>?");
             $conflict->execute([$teacher,$slot['ends_at'],$slot['starts_at']]);
             if((int)$conflict->fetchColumn()>0){throw new CorporateBookingConflict('先生の別の予約と重複しています');}
-            $q=$pdo->prepare('SELECT COUNT(*) FROM corporate_bookings b JOIN corporate_slots s ON s.id=b.slot_id
-                 WHERE b.campaign_id=? AND b.customer_email=? AND b.status="confirmed" AND s.ends_at>?');
-            $q->execute([$campaign['id'],$email,$now]);
-            if((int)$q->fetchColumn()>0){throw new CorporateBookingConflict('このメールアドレスでは既に予約があります。変更は事務局へご連絡ください');}
+            if(corporateHasUpcomingBooking($pdo,(int)$campaign['id'],$email)){
+                throw new CorporateBookingConflict('このメールアドレスでは既に予約があります。変更は事務局へご連絡ください');
+            }
             $insert=$pdo->prepare('INSERT INTO corporate_bookings
               (campaign_id,slot_id,teacher_id,customer_id,customer_name,customer_email,customer_phone)
               VALUES(?,?,?,?,?,?,?)');

@@ -87,14 +87,20 @@ function corporateEmailSmtp(array $config,array $request): bool {
         return curl_setopt_array($ch,$options+$request)&&curl_exec($ch)!==false;
     }finally{curl_close($ch);}
 }
-function corporateEmailDeliver(string $address,string $subject,string $message): bool {
+function corporateEmailDeliver(string $address,string $subject,string $message,array $bcc=[]): bool {
     $config=corporateEmailConfig();
     if(!$config||!filter_var($address,FILTER_VALIDATE_EMAIL))return false;
+    $recipients=[$address];
+    foreach($bcc as $copy){
+        if(!is_string($copy)||!filter_var($copy,FILTER_VALIDATE_EMAIL))return false;
+        if(!in_array(strtolower($copy),array_map('strtolower',$recipients),true))$recipients[]=$copy;
+    }
     $from=$config['from'];
     $subject=mb_encode_mimeheader(str_replace(["\r","\n"],' ',$subject),'UTF-8','B',"\r\n");
     $body=chunk_split(base64_encode($message),76,"\r\n");
     $headers=['From'=>$from,'MIME-Version'=>'1.0','Content-Type'=>'text/plain; charset=UTF-8','Content-Transfer-Encoding'=>'base64'];
     if($config['method']==='sendmail'&&corporateEmailNativeSendmailAvailable()){
+        if(count($recipients)>1)$headers['Bcc']=implode(', ',array_slice($recipients,1));
         return mail($address,$subject,$body,$headers,'-f'.escapeshellarg($from));
     }
 
@@ -108,7 +114,8 @@ function corporateEmailDeliver(string $address,string $subject,string $message):
     try{
         if(fwrite($stream,$data)!==strlen($data)||!rewind($stream))return false;
         return corporateEmailSmtp($config,[CURLOPT_UPLOAD=>true,CURLOPT_INFILE=>$stream,
-            CURLOPT_INFILESIZE=>strlen($data),CURLOPT_MAIL_FROM=>'<'.$from.'>',CURLOPT_MAIL_RCPT=>['<'.$address.'>']]);
+            CURLOPT_INFILESIZE=>strlen($data),CURLOPT_MAIL_FROM=>'<'.$from.'>',
+            CURLOPT_MAIL_RCPT=>array_map(static fn($email)=>'<'.$email.'>',$recipients)]);
     }finally{
         fclose($stream);
     }

@@ -45,6 +45,15 @@ try{
             ? $db->query('SELECT notice,COUNT(*) AS total,COUNT(finished_at) AS submitted
               FROM corporate_booking_mail GROUP BY notice')->fetchAll()
             : [];
+        $report['teachers_without_future_slots']=(int)$db->query("SELECT COUNT(*)
+            FROM corporate_campaigns c JOIN corporate_teachers ct ON ct.campaign_id=c.id AND ct.enabled=1
+            JOIN teachers t ON t.id=ct.teacher_id AND t.active=1 WHERE c.code='tanseisha'
+              AND NOT EXISTS (SELECT 1 FROM corporate_slots s WHERE s.campaign_id=c.id AND s.teacher_id=t.id
+                  AND s.starts_at>CONVERT_TZ(UTC_TIMESTAMP(),'+00:00','+09:00'))")->fetchColumn();
+        $report['schedule_reminders_today']=in_array('corporate_schedule_reminders',$tables,true)
+            ? $db->query("SELECT COUNT(*) AS total,COUNT(submitted_at) AS submitted,COUNT(skipped_at) AS skipped
+                FROM corporate_schedule_reminders WHERE reminder_day=DATE(CONVERT_TZ(UTC_TIMESTAMP(),'+00:00','+09:00'))")->fetch()
+            : null;
         echo 'Application mail: '.json_encode($report,JSON_THROW_ON_ERROR)."\n";
         exit;
     }

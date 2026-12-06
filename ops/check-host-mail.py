@@ -63,9 +63,13 @@ def config(name):
 
 def probe(port):
     try:
-        with smtplib.SMTP(hostname, port, timeout=4) as client:
-            client.ehlo()
-            client.starttls(context=ssl.create_default_context())
+        implicit_tls = port in (443, 465, 8465)
+        context = ssl.create_default_context()
+        client = smtplib.SMTP_SSL(hostname, port, timeout=3, context=context) if implicit_tls else smtplib.SMTP(hostname, port, timeout=3)
+        with client:
+            if not implicit_tls:
+                client.ehlo()
+                client.starttls(context=context)
             client.ehlo()
             return port, "tls-and-auth" if client.has_extn("auth") else "tls"
     except TimeoutError:
@@ -74,8 +78,14 @@ def probe(port):
         return port, "refused"
     except ssl.SSLError:
         return port, "tls-failed"
-    except (OSError, smtplib.SMTPException):
-        return port, "unavailable"
+    except smtplib.SMTPServerDisconnected as err:
+        return port, "timeout" if "timed out" in str(err).lower() else "disconnected"
+    except smtplib.SMTPResponseException as err:
+        return port, f"smtp-{err.smtp_code}"
+    except OSError as err:
+        return port, f"os-error-{err.errno}"
+    except smtplib.SMTPException:
+        return port, "smtp-error"
 
 
 try:
@@ -90,5 +100,5 @@ if match:
     sasl_map = sasl_map if sasl_map in ("hash", "lmdb", "static", "regexp", "texthash") else "other"
     print(f"Host relay details: port={current} sasl_map={sasl_map}")
     with ThreadPoolExecutor() as pool:
-        for port, state in pool.map(probe, dict.fromkeys([current,2525,587])):
+        for port, state in pool.map(probe, dict.fromkeys([current,2525,8025,80,443,8465])):
             print(f"Host relay probe: port={port} result={state}")

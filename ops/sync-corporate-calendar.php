@@ -7,6 +7,7 @@ require $root.'/app/google-calendar.php';
 require $root.'/app/corporate-policy.php';
 require $root.'/app/corporate-email.php';
 require $root.'/app/corporate-booking-mail.php';
+require $root.'/app/corporate-schedule-reminders.php';
 
 function setting(string $key,string $fallback=''): string {
     global $environment;
@@ -60,7 +61,10 @@ do{
                 PDO::ATTR_EMULATE_PREPARES=>false,PDO::ATTR_TIMEOUT=>5,
             ]);
         $pdo->exec("SET time_zone='+09:00'");
-        try{sendQueuedCorporateBookingMail($pdo);}
+        try{
+            sendQueuedCorporateBookingMail($pdo);
+            corporateScheduleReminders($pdo);
+        }
         finally{syncCorporateCalendar($pdo);}
         $pdo=null;
     }catch(Throwable $e){

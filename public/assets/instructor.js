@@ -310,14 +310,18 @@
         loginForm.elements[loginForm.elements.login_id.value ? 'password' : 'login_id'].focus();
     };
 
-    $('teacherOpenRequest').onclick = () => {
+    function openPasswordRequest() {
         const login = loginForm.elements.login_id.value.trim();
         if (login.includes('@')) requestForm.elements.email.value = login;
+        loginForm.elements.password.value = '';
         $('teacherRequestConfirmation').hidden = true;
         $('teacherRequestStatus').textContent = '';
         showView('request');
         requestForm.elements.email.focus();
-    };
+    }
+
+    $('teacherOpenRequest').onclick = openPasswordRequest;
+    $('teacherOpenFirstRequest').onclick = openPasswordRequest;
 
     requestForm.onsubmit = async event => {
         event.preventDefault();
@@ -520,10 +524,10 @@
             csrf = session.csrf;
             if (session.password_setup) showView('password');
             else if (session.authenticated) await refresh();
-            else showView('request');
+            else showView('login');
         } catch {
-            showView('request');
-            $('teacherRequestStatus').textContent = '画面を読み込めませんでした。再読み込みしてください。';
+            showView('login');
+            $('teacherLoginStatus').textContent = '画面を読み込めませんでした。再読み込みしてください。';
         }
     })();
 })();

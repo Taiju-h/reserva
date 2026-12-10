@@ -14,26 +14,27 @@ require_once dirname(__DIR__).'/app/corporate-policy.php';
 </section>
 <section class="panel teacher-auth" id="teacherRequestArea" hidden>
 <h2>仮パスワードを受け取る</h2>
-<p class="hint">初めての方は、事務局に登録したメールアドレスを入力してください。</p>
+<p class="hint">初回の設定やパスワードの再設定に使います。事務局に登録したメールアドレスを入力してください。</p>
 <form id="teacherRequestForm">
 <label>メールアドレス<input type="email" name="email" inputmode="email" autocomplete="email" autocapitalize="none" spellcheck="false" maxlength="254" required></label>
 <div class="teacher-auth-actions">
 <button type="submit">仮パスワードを送る</button>
-<button type="button" class="secondary" id="teacherOpenLogin">パスワードでログイン</button>
+<button type="button" class="secondary" id="teacherOpenLogin">ログインへ戻る</button>
 </div>
 <p id="teacherRequestStatus" role="alert"></p>
 </form>
 </section>
 <section class="panel teacher-auth" id="teacherLoginArea" hidden>
 <h2>先生ログイン</h2>
-<p class="hint">初回はメールで届いた仮パスワードを入力してください。</p>
+<p class="hint">仮パスワードを受け取った方は、メールに記載のパスワードでログインしてください。</p>
 <p class="teacher-auth-notice" id="teacherRequestConfirmation" role="status" hidden></p>
 <form id="teacherLoginForm">
 <label>メールアドレス・ログインID<input name="login_id" type="text" inputmode="email" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="254" required></label>
 <label>パスワード<input type="password" name="password" autocomplete="current-password" required></label>
 <div class="teacher-auth-actions">
 <button type="submit">ログイン</button>
-<button type="button" class="secondary" id="teacherOpenRequest">仮パスワードを受け取る</button>
+<button type="button" class="secondary" id="teacherOpenRequest">パスワードを忘れた方</button>
+<button type="button" class="secondary" id="teacherOpenFirstRequest">初めての方</button>
 </div>
 <p id="teacherLoginStatus" role="alert"></p>
 </form></section>
@@ -129,4 +130,4 @@ require_once dirname(__DIR__).'/app/corporate-policy.php';
 </div>
 </section>
 </main>
-<script src="/assets/instructor.js?v=20261206-profile" defer></script></body></html>
+<script src="/assets/instructor.js?v=20261210-recovery" defer></script></body></html>
